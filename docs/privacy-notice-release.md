@@ -22,8 +22,10 @@ effective date, service providers, processing purposes, location, and actual
 retention policy. Confirm practices outside the application as well.
 
 Describe contact fields, IP and abuse controls, the theme cookie, and providers
-actually used by that installation. The current frontend uses Google Fonts and
-the backend config uses SendGrid; update disclosures if those integrations change.
+actually used by that installation. The current frontend uses Google Fonts, and
+the backend sends notification email through the configured provider (SendGrid
+or any SMTP service, see `EMAIL_PROVIDER`); name the one in use, and update the
+policy and its effective date when that changes.
 Do not assume every site uses analytics, newsletters, social links, or WhatsApp.
 Do not publish unverified promises about selling data or regional privacy rights.
 
