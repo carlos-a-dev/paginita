@@ -112,8 +112,10 @@ like `Buffer` must be passed into the context explicitly.
 ## Working on production
 
 - Deploys: pushing `main` is deployed automatically by a cron job running
-  `deploy.sh`; `ops/deploy-now.sh` deploys on demand and waits. So **pushing is
-  deploying**: commit locally and ask before pushing.
+  `deploy.sh`, so **pushing is deploying**: commit locally and ask before
+  pushing. Once approved, ship with `ops/ship.sh`: it pushes `main` and deploys
+  immediately (`ops/deploy-now.sh`), then verify the live site. The target is
+  `git config paginita.deployRemote` (local, never committed).
 - Before changing CMS data or the schema on production, take a backup with
   `ops/backup-db.sh <label>` and confirm it succeeded.
 - Content migrations: write a one-off Strapi script using the document service

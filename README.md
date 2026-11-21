@@ -53,15 +53,33 @@ Run from the repository root:
 ./deploy.sh --force
 ```
 
+### Shipping (`ops/ship.sh`)
+
+The usual way to release: push `main` and deploy it immediately.
+
+```bash
+git config paginita.deployRemote user@host   # once per checkout (stays local)
+ops/ship.sh                                  # push main, then deploy now
+ops/ship.sh --force                          # ...and rebuild even if already deployed
+```
+
+It refuses to run off `main`, with uncommitted changes to tracked files, or
+when `main` is behind `origin/main`. After pushing it runs `ops/deploy-now.sh`
+and exits with the deployment's status. Cron would deploy the same commit a few
+minutes later; the deployment lock keeps the two from overlapping.
+
 ### On-demand deployment (`ops/deploy-now.sh`)
 
 From a machine with SSH access to production, trigger a deployment without
 waiting for cron and follow it to completion:
 
 ```bash
-PAGINITA_DEPLOY_REMOTE=user@host ops/deploy-now.sh          # deploy if there is a new commit
-PAGINITA_DEPLOY_REMOTE=user@host ops/deploy-now.sh --force  # rebuild and restart anyway
+ops/deploy-now.sh          # deploy if there is a new commit
+ops/deploy-now.sh --force  # rebuild and restart anyway
 ```
+
+The target comes from `PAGINITA_DEPLOY_REMOTE=user@host` or, when unset, from
+`git config paginita.deployRemote`.
 
 It starts `deploy.sh --wait` detached on the server, so closing the terminal or
 losing the connection does not stop the build, and it waits for a running cron
