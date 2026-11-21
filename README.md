@@ -29,6 +29,15 @@ This script will:
 
 Both services will output their logs prefixed with `[BACKEND]` and `[FRONTEND]` respectively.
 
+## Checks
+
+- Unit tests: `cd frontend && node --test tests/*.test.mjs`, `cd backend && node --test tests/*.cjs`.
+- Browser QA (accessibility, keyboard focus, screenshots) against any running
+  site: see [`tools/qa/README.md`](tools/qa/README.md).
+- How-tos: [adding a page block](docs/content-blocks.md),
+  [changing CMS content with a script](docs/content-migrations.md).
+  Agent/contributor notes: [`CLAUDE.md`](CLAUDE.md).
+
 ## Deployment (`deploy.sh`)
 
 Install the Node version in `.nvmrc` before deploying. The script selects that

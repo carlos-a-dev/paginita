@@ -1,0 +1,17 @@
+{
+  "name": "paginita-qa",
+  "private": true,
+  "type": "module",
+  "description": "Browser checks for a running Paginita site: accessibility (axe), keyboard focus, screenshots.",
+  "scripts": {
+    "install-browser": "playwright install chromium",
+    "a11y": "node a11y.mjs",
+    "keyboard": "node keyboard.mjs",
+    "screenshots": "node screenshots.mjs",
+    "check": "node a11y.mjs && node keyboard.mjs"
+  },
+  "devDependencies": {
+    "axe-core": "4.10.2",
+    "playwright": "1.49.1"
+  }
+}

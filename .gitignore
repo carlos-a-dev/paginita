@@ -1,2 +1,5 @@
 logs
 node_modules
+
+# Site-specific notes for Claude Code (server details, credentials locations)
+CLAUDE.local.md
