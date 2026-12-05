@@ -16,10 +16,10 @@ const { robotsTxt } = load('aiCrawlers.ts')
 const { llmsTxt } = load('llms.ts', { '~/utils/seo': seo })
 
 test('robots.txt blocks AI training crawlers only when asked, and never search crawlers', () => {
-  const open = robotsTxt({ siteUrl: 'https://alvasori.net/' })
+  const open = robotsTxt({ siteUrl: 'https://example.com/' })
   assert(!open.includes('GPTBot'))
-  assert.match(open, /User-agent: \*\nAllow: \/\n\nSitemap: https:\/\/alvasori\.net\/sitemap\.xml\n$/)
-  const blocked = robotsTxt({ siteUrl: 'https://alvasori.net/', blockAiTraining: true })
+  assert.match(open, /User-agent: \*\nAllow: \/\n\nSitemap: https:\/\/example\.com\/sitemap\.xml\n$/)
+  const blocked = robotsTxt({ siteUrl: 'https://example.com/', blockAiTraining: true })
   for (const agent of ['GPTBot', 'ClaudeBot', 'Google-Extended', 'CCBot']) assert(blocked.includes(`User-agent: ${agent}\n`))
   for (const agent of ['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Claude-SearchBot', 'Googlebot']) assert(!blocked.includes(agent))
   assert.match(blocked, /User-agent: Bytespider\nDisallow: \/\n\nUser-agent: \*\nAllow: \//)
@@ -27,27 +27,27 @@ test('robots.txt blocks AI training crawlers only when asked, and never search c
 })
 
 test('FAQ markup lists only complete questions', () => {
-  const schema = JSON.parse(JSON.stringify(seo.faqSchema({ pageUrl: 'https://alvasori.net/', items: [
+  const schema = JSON.parse(JSON.stringify(seo.faqSchema({ pageUrl: 'https://example.com/', items: [
     { question: ' What do you do? ', answer: 'Systems.' }, { question: 'No answer', answer: ' ' },
   ] })))
   assert.equal(schema['@type'], 'FAQPage')
   assert.deepEqual(schema.mainEntity, [{ '@type': 'Question', 'name': 'What do you do?', 'acceptedAnswer': { '@type': 'Answer', 'text': 'Systems.' } }])
-  assert.equal(seo.faqSchema({ pageUrl: 'https://alvasori.net/', items: [] }), undefined)
+  assert.equal(seo.faqSchema({ pageUrl: 'https://example.com/', items: [] }), undefined)
 })
 
 test('llms.txt summarizes the business from CMS data', () => {
   const text = llmsTxt({
-    siteName: 'AlvaSori', siteDescription: 'Helps small\nbusinesses.',
-    organization: { legalName: 'AlvaSori LLC', email: 'info@alvasori.net', addressLocality: 'St. Johns', addressRegion: 'FL', addressCountry: 'US', areaServed: 'Florida\nUnited States' },
-    contactUrl: 'https://alvasori.net/contact',
+    siteName: 'Example Studio', siteDescription: 'Helps small\nbusinesses.',
+    organization: { legalName: 'Example Studio LLC', email: 'info@example.com', addressLocality: 'Springfield', addressRegion: 'OR', addressCountry: 'US', areaServed: 'Oregon\nUnited States' },
+    contactUrl: 'https://example.com/contact',
     services: [{ title: '🎨 Web Design', description: 'Sites [that] sell.' }, { title: ' ' }],
-    pages: [{ title: 'Home', url: 'https://alvasori.net/' }, { title: 'About', url: 'https://alvasori.net/about', description: 'Who we are' }],
+    pages: [{ title: 'Home', url: 'https://example.com/' }, { title: 'About', url: 'https://example.com/about', description: 'Who we are' }],
   })
   assert.equal(text, [
-    '# AlvaSori', '', '> Helps small businesses.', '',
-    '- Legal name: AlvaSori LLC', '- Based in: St. Johns, FL, US', '- Serves: Florida, United States', '- Email: info@alvasori.net', '- Contact form: https://alvasori.net/contact', '',
+    '# Example Studio', '', '> Helps small businesses.', '',
+    '- Legal name: Example Studio LLC', '- Based in: Springfield, OR, US', '- Serves: Oregon, United States', '- Email: info@example.com', '- Contact form: https://example.com/contact', '',
     '## Services', '', '- Web Design: Sites that sell.', '',
-    '## Pages', '', '- [Home](https://alvasori.net/)', '- [About](https://alvasori.net/about): Who we are', '',
+    '## Pages', '', '- [Home](https://example.com/)', '- [About](https://example.com/about): Who we are', '',
   ].join('\n'))
 })
 
