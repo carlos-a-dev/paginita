@@ -1,69 +1,71 @@
 <template>
   <q-layout view="lHh Lpr lFf">
     <q-page-container>
-      <q-page
-        class="window-height window-width row justify-center items-center text-center"
-      >
-        <div
-          class="column items-center q-pa-md"
-          style="max-width: 500px;"
-        >
+      <q-page class="error-page row justify-center items-center text-center">
+        <div class="error-content column items-center q-pa-md">
           <q-icon
             :name="errorIcon"
-            :color="error?.statusCode === 404 ? 'info' : 'negative'"
+            :color="text.notFound ? 'info' : 'negative'"
             size="7rem"
             class="q-mb-lg"
+            aria-hidden="true"
           />
 
-          <div
-            class="text-h2 text-weight-light q-mb-sm"
-            :class="error?.statusCode === 404 ? 'text-blue-grey-7' : 'text-negative'"
+          <p
+            class="error-code text-h2 text-weight-light q-mb-sm"
+            :class="{ 'error-code--failure': !text.notFound }"
           >
-            {{ error?.statusCode }}
-          </div>
-
-          <p class="text-h5 text-blue-grey-9 q-mb-xl">
-            {{ errorMessage }}
+            {{ text.statusCode }}
           </p>
 
-          <q-card
-            v-if="error?.data && showDetails"
-            flat
-            bordered
-            class="q-mb-lg bg-red-1 text-left"
-            style="width: 100%;"
+          <h1 class="error-heading text-h4 text-weight-bold q-mt-none q-mb-sm">
+            {{ text.heading }}
+          </h1>
+
+          <p class="error-message text-h6 text-weight-regular q-mb-xl">
+            {{ text.message }}
+          </p>
+
+          <div
+            v-if="hasDetails"
+            v-show="showDetails"
+            id="error-details"
+            class="error-details q-mb-lg text-left"
           >
-            <q-card-section>
-              <div class="text-subtitle2 text-red-9">
-                Technical Details:
-              </div>
-              <pre
-                class="text-caption"
-                style="white-space: pre-wrap; word-break: break-all;"
-              >{{ JSON.stringify(error?.data, null, 2) }}</pre>
-            </q-card-section>
-          </q-card>
-
-          <q-btn
-            color="primary"
-            text-color="white"
-            unelevated
-            rounded
-            label="Go to Homepage"
-            no-caps
-            size="lg"
-            icon="fas fa-home"
-            class="q-px-xl q-py-sm"
-            @click="handleErrorClear"
-          />
-
-          <div class="q-mt-lg text-caption text-grey-7">
-            If you think this is a mistake, you can <a
-              href="#"
-              class="text-primary"
-              @click.prevent="showDetails = !showDetails"
-            >view details</a> or contact support.
+            <h2 class="error-details-heading">
+              Technical details
+            </h2>
+            <pre>{{ details }}</pre>
           </div>
+
+          <a
+            href="/"
+            class="site-btn site-btn-primary"
+            @click.prevent="handleErrorClear"
+          >
+            <q-icon
+              name="fas fa-home"
+              aria-hidden="true"
+            />
+            Go to Homepage
+          </a>
+
+          <p class="error-help q-mt-lg q-mb-none">
+            <template v-if="hasDetails">
+              If you think this is a mistake, you can <button
+                type="button"
+                class="error-details-toggle"
+                aria-controls="error-details"
+                :aria-expanded="showDetails ? 'true' : 'false'"
+                @click="showDetails = !showDetails"
+              >
+                view details
+              </button> or contact support.
+            </template>
+            <template v-else>
+              If you think this is a mistake, please contact support.
+            </template>
+          </p>
         </div>
       </q-page>
     </q-page-container>
@@ -71,39 +73,28 @@
 </template>
 
 <script setup lang="ts">
+import { errorPageText } from '~/utils/errorPage'
+
 const props = defineProps({
   error: Object as () => ({ statusCode: number, message?: string, statusMessage?: string, data?: unknown }),
 })
 const handleErrorClear = () => clearError({ redirect: '/' })
 const showDetails = ref(false)
 
-const errorMessage = computed(() => {
-  if (props.error?.statusCode === 404) {
-    return props.error?.message || props.error?.statusMessage || 'Oops! The page you are looking for could not be found.'
-  }
-  if (props.error?.statusCode && props.error?.statusCode >= 500) {
-    return props.error?.message || props.error?.statusMessage || 'Sorry, something went wrong on our end. We are looking into it.'
-  }
-  return props.error?.message || props.error?.statusMessage || 'An unexpected error occurred.'
-})
+const text = computed(() => errorPageText(props.error))
+const hasDetails = computed(() => props.error?.data !== undefined && props.error?.data !== null)
+const details = computed(() => JSON.stringify(props.error?.data, null, 2))
 
 const errorIcon = computed(() => {
-  if (props.error?.statusCode === 404) {
-    return 'fas fa-map-signs' // Or 'fas fa-search-location'
-  }
-  if (props.error?.statusCode && props.error?.statusCode >= 500) {
-    return 'fas fa-cogs' // Or 'fas fa-server'
-  }
+  if (text.value.notFound) return 'fas fa-map-signs'
+  if (text.value.statusCode >= 500) return 'fas fa-cogs'
   return 'fas fa-exclamation-triangle'
 })
 
-useSeoMeta({ robots: 'noindex, nofollow' })
-
-useHead({
-  title: `Error ${props.error?.statusCode} - Page Not Found`,
-  meta: [
-    { name: 'description', content: `An error occurred: ${errorMessage.value}` },
-  ],
+useSeoMeta({
+  title: () => text.value.title,
+  description: () => `An error occurred: ${text.value.message}`,
+  robots: 'noindex, nofollow',
 })
 
 const { themeStyle, darkMode } = useTheme()
@@ -123,12 +114,64 @@ if (themeStyle) {
 </script>
 
 <style scoped>
-/* You can add custom styles here if Quasar classes aren't enough */
-a {
-  text-decoration: none;
+.error-page {
+  min-height: 100vh;
+}
+.error-content {
+  width: 100%;
+  max-width: 500px;
+}
+/* Large text (60px): needs 3:1. The logo blue is below that on the light background. */
+.error-code {
+  color: var(--site-muted);
+  line-height: 1.1;
+}
+.error-code--failure {
+  color: var(--site-accent);
+}
+.error-heading {
+  color: var(--site-ink);
+  line-height: 1.25;
+}
+.error-message,
+.error-help {
+  color: var(--site-muted);
+}
+.error-help {
+  font-size: 0.875rem;
+}
+.error-details-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--site-link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.error-details-toggle:hover {
+  text-decoration-thickness: 2px;
+}
+.error-details {
+  width: 100%;
+  padding: 16px;
+  border: 1px solid var(--site-border-strong);
+  border-radius: 8px;
+  background: var(--site-tint-red);
+  color: var(--site-ink);
+}
+.error-details-heading {
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
 }
 pre {
+  margin: 0;
   font-size: 0.85em;
   line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 </style>
