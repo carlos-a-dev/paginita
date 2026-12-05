@@ -151,19 +151,21 @@ const formData = ref({
 })
 const lastName = ref('')
 
-// Anti-spam token from the site, fetched when the form loads and refreshed if
-// the page has been open a long time. The CMS rejects posts without one.
-const formToken = ref<{ value: string, fetchedAt: number } | null>(null)
-async function loadFormToken() {
-  try {
-    const { token } = await $fetch<{ token: string }>('/api/contact-token')
-    formToken.value = { value: token, fetchedAt: Date.now() }
-  }
-  catch {
-    formToken.value = null
-  }
+// Anti-spam token from the site. The CMS drops a message whose token is only
+// seconds old without telling the sender, so the token is fetched when the
+// form appears, renewed when a long-open page is shown again, and a renewed
+// token is not posted before it has aged (utils/contactFormToken.ts).
+const formToken = createContactFormToken({
+  fetchToken: async () => (await $fetch<{ token: string }>('/api/contact-token')).token,
+})
+function refreshFormToken() {
+  if (document.visibilityState === 'visible') formToken.refreshIfStale()
 }
-onMounted(loadFormToken)
+onMounted(() => {
+  formToken.formShown()
+  document.addEventListener('visibilitychange', refreshFormToken)
+})
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshFormToken))
 const submitting = ref(false)
 
 async function submitForm() {
@@ -176,8 +178,8 @@ async function submitForm() {
 
     if (lastName.value) return
 
-    if (!formToken.value || Date.now() - formToken.value.fetchedAt > 60 * 60 * 1000) await loadFormToken()
-    await useStrapi().create('contact-messages', { ...formData.value, lastName: lastName.value, formToken: formToken.value?.value })
+    const token = await formToken.forSubmit()
+    await useStrapi().create('contact-messages', { ...formData.value, lastName: lastName.value, formToken: token ?? undefined })
     // Analytics (when configured): only that a message was sent, never its content.
     trackUmamiEvent('contact-form-sent')
 

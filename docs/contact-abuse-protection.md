@@ -21,6 +21,31 @@ Set CONTACT_TRUSTED_PROXIES to the exact reverse-proxy socket addresses. An empt
 setting ignores forwarded headers; behind a proxy this can make all visitors
 share one IP. Do not trust arbitrary proxies or user-controlled headers.
 
+## Form token
+
+When `CONTACT_FORM_SECRET` (CMS) and `NUXT_CONTACT_FORM_SECRET` (site) hold the
+same value, the site issues a signed, timestamped token at `/api/contact-token`
+and the CMS accepts a message only with a valid one. No token, a bad signature
+or a token older than 6 hours gets HTTP 400 ("This form has expired..."). A
+token younger than 3 seconds is treated as automated: the CMS answers as if it
+had accepted the message, saves nothing and logs `Contact message dropped as
+spam: sent too soon after the form loaded.`
+
+Because that drop is silent, a visitor's message must never carry a token the
+form has just fetched. `frontend/utils/contactFormToken.ts` fetches one when
+the form appears and renews it once it is an hour old (when the page is shown
+again, or when the visitor sends). After a renewal, or when the first request
+failed, it holds the message until the token is 4 seconds old. Only a message
+sent within 4 seconds of the form appearing is posted with a token that young,
+so the check above still catches automated posts. A token request that gets no
+answer within 8 seconds is given up, so it cannot block sending: the message
+then goes out with the previous token, or with none and the visitor is told to
+reload. When changing either age limit, change both
+sides: `frontend/tests/contact-form-token.test.mjs` runs the token route, the
+form's token handling and the CMS check together and fails when they disagree.
+
+## Limits of this protection
+
 This is application-level backpressure for the current one-process backend.
 Configure host/proxy request limits for volumetric traffic. Before scaling the
 backend to multiple workers, use a shared atomic limiter; database count checks
