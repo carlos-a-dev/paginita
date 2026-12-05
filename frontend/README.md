@@ -99,5 +99,19 @@ safe JSON-LD, and removes tracking parameters from generated canonicals.
 `/sitemap.xml` lists published, indexable pages; `/robots.txt` advertises its
 URL. Demo and error pages are marked `noindex`.
 
-See [the SEO audit](../docs/seo-audit.md) for the data correction plan,
-backup procedure, configuration, and validation.
+To audit or bulk-correct page SEO (titles, descriptions, canonical and Open
+Graph URLs, the global description) in a SQLite database, write a JSON plan for
+your site, keep it outside this repository, and run from the repository root:
+
+```bash
+python3 backend/scripts/optimize-seo.py --plan /path/to/seo-plan.json --database backend/.tmp/data.db
+```
+
+It only reports differences; add `--apply` with the backend stopped to write
+them (it first saves a `.before-seo-TIMESTAMP` copy beside the database and is
+safe to re-run). `--help` shows the plan format.
+
+`ops/nginx-seo-cache.patch` is an example nginx change that serves rendered
+HTML with `Cache-Control: private, no-cache` (so updated metadata shows after a
+deploy) while hashed `/_nuxt/` assets stay cached for a year. It was written
+against one server's configuration; adapt it to yours.

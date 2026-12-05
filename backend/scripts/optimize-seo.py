@@ -1,16 +1,39 @@
 #!/usr/bin/env python3
-"""Audit/apply reviewed SEO updates to a stopped Strapi SQLite database."""
+"""Audit/apply reviewed SEO updates to a stopped Strapi SQLite database.
+
+The SEO plan is a site-specific JSON file kept outside this repository:
+
+  {
+    "siteUrl": "https://example.com/",
+    "globalDescription": "Default site description (Global Settings).",
+    "pages": {
+      "index": {"title": "...", "description": "...", "keywords": "optional, comma, separated"},
+      "about": {"title": "...", "description": "..."}
+    }
+  }
+
+Page keys are page slugs ("index" is the home page). Titles must be 1-60
+characters and descriptions 50-160. Canonical and Open Graph URLs become
+siteUrl + slug (siteUrl alone for "index"). Without --apply nothing is written.
+"""
 import argparse
 import datetime
 import json
 from pathlib import Path
 import sqlite3
 
-parser = argparse.ArgumentParser(description=__doc__)
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument('--plan', required=True, type=Path, help='SEO plan JSON file (format above)')
 parser.add_argument('--database', required=True, type=Path)
 parser.add_argument('--apply', action='store_true', help='Back up and apply changes; otherwise audit only')
 args = parser.parse_args()
-plan = json.loads((Path(__file__).parents[1] / 'data/seo/updates.json').read_text())
+if not args.plan.is_file():
+    parser.error(f'plan file does not exist: {args.plan}')
+plan = json.loads(args.plan.read_text())
+if not isinstance(plan.get('siteUrl'), str) or not plan['siteUrl'].startswith(('https://', 'http://')) or not plan['siteUrl'].endswith('/'):
+    parser.error('plan siteUrl must be an http(s) URL ending in "/"')
+if not isinstance(plan.get('globalDescription'), str) or not isinstance(plan.get('pages'), dict):
+    parser.error('plan needs a "globalDescription" string and a "pages" object')
 for slug, values in plan['pages'].items():
     assert 1 <= len(values['title']) <= 60, slug
     assert 50 <= len(values['description']) <= 160, slug

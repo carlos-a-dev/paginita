@@ -101,14 +101,15 @@ Set `DEPLOY_NODE_OPTIONS` to
 adjust the default 3072 MB build heap limit. PM2 restarts an application if it
 exceeds 512 MB.
 
-For the current production checkout, create the durable log directory and use:
+For example, for a checkout at `/var/www/example.com` run by the user `deploy`,
+create the durable log directory and add to that user's crontab:
 
 ```bash
-mkdir -p /home/carlos/.local/state/paginita
+mkdir -p /home/deploy/.local/state/paginita
 ```
 
 ```cron
-*/5 * * * * /var/www/alvasori.net/deploy.sh >> /home/carlos/.local/state/paginita/deploy.log 2>&1
+*/5 * * * * /var/www/example.com/deploy.sh >> /home/deploy/.local/state/paginita/deploy.log 2>&1
 ```
 
 The cron command must match the actual checkout path. Log redirection must
@@ -137,7 +138,7 @@ stray `*.db` files in the repo root. Keep the 14-day window well under the conta
 retention period so deleted records don't live on in backups.
 
 ```cron
-30 3 * * * /var/www/alvasori.net/ops/backup-db.sh >> /home/carlos/.local/state/paginita/backup.log 2>&1
+30 3 * * * /var/www/example.com/ops/backup-db.sh >> /home/deploy/.local/state/paginita/backup.log 2>&1
 ```
 
 To restore, stop the backend, replace `backend/.tmp/data.db` with the
@@ -159,14 +160,18 @@ mkdir -p ~/.config/systemd/user && cp ops/systemd/alvasori-backup-pull.* ~/.conf
 
 The service path assumes the checkout is at `~/projects/paginita`.
 
-Production setup: the home server pulls with its own key, which prod's
-`authorized_keys` restricts to read-only rsync of the backup folder:
+Give the pulling machine its own key and restrict it, in the server's
+`~/.ssh/authorized_keys` (here for the user `deploy`), to read-only rsync of the
+backup folder:
 
 ```text
-command="/usr/bin/rrsync -ro /home/carlos/backups/paginita",restrict ssh-ed25519 AAAA… alvasori-backup-pull@alvasori
+command="/usr/bin/rrsync -ro /home/deploy/backups/paginita",restrict ssh-ed25519 AAAA… paginita-backup-pull
 ```
 
-Its `~/alvasori-backups/pull.env` sets `PAGINITA_BACKUP_REMOTE`, `PAGINITA_BACKUP_SSH_KEY`,
-`PAGINITA_BACKUP_REMOTE_DIR=.` and `PAGINITA_BACKUP_LOCAL_DIR`; the service adds
-`EnvironmentFile=%h/alvasori-backups/pull.env`. Enable lingering
-(`sudo loginctl enable-linger carlos`) so the timer runs without a login session.
+On the pulling machine, put the settings in an environment file such as
+`~/.config/paginita/backup-pull.env` (`PAGINITA_BACKUP_REMOTE=deploy@your-server`,
+`PAGINITA_BACKUP_SSH_KEY`, `PAGINITA_BACKUP_REMOTE_DIR=.` because rrsync already
+roots the path at the backup folder, and optionally `PAGINITA_BACKUP_LOCAL_DIR`)
+and add `EnvironmentFile=%h/.config/paginita/backup-pull.env` under `[Service]`
+in the installed service, then run `systemctl --user daemon-reload`. Enable lingering (`sudo loginctl enable-linger "$USER"`)
+so the timer runs without a login session.
