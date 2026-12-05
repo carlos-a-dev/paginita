@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { useRuntimeConfig } from 'nuxt/server'
 import { cspOrigins } from '../utils/cspOrigins'
+import { safeUmamiSettings } from '../../utils/umami'
 
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('render:html', (html, { event }) => {
@@ -18,14 +19,18 @@ export default defineNitroPlugin((nitroApp) => {
     const fonts = cspOrigins(config.security.fontOrigins).join(' ')
     const images = cspOrigins(config.security.imageOrigins).join(' ')
     const connections = cspOrigins(config.security.connectOrigins).join(' ')
+    // Optional Umami analytics: its script and event endpoint share one origin.
+    // Unset: nothing is added, so the header stays exactly as without analytics.
+    const umami = safeUmamiSettings(config.public.umamiSrc, config.public.umamiWebsiteId)
+    const analytics = umami ? ` ${umami.origin}` : ''
     event.node.res.setHeader('content-security-policy', [
       'default-src \'self\'',
-      `script-src 'self' ${[...hashes].join(' ')}`,
+      `script-src 'self'${analytics} ${[...hashes].join(' ')}`,
       'script-src-attr \'none\'',
       `style-src 'self' 'unsafe-inline' ${styles}`,
       `font-src 'self' ${fonts}`,
       `img-src 'self' data: blob: ${cmsOrigin} ${images}`,
-      `connect-src 'self' ${cmsOrigin} ${connections}`,
+      `connect-src 'self' ${cmsOrigin} ${connections}${analytics}`,
       'frame-ancestors \'none\'',
       'object-src \'none\'',
       'base-uri \'self\'',

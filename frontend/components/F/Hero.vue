@@ -32,6 +32,7 @@
           <NuxtLink
             v-if="hasPrimary"
             :to="data.link"
+            :data-cta="data.callToAction"
             class="site-btn site-btn-primary"
           >
             {{ data.callToAction }}
@@ -43,6 +44,7 @@
           <NuxtLink
             v-if="hasSecondary"
             :to="data.secondaryLink!"
+            :data-cta="data.secondaryCallToAction"
             class="site-btn site-btn-secondary"
           >
             {{ data.secondaryCallToAction }}
@@ -107,6 +109,7 @@
           unelevated
           color="primary"
           :label="data.callToAction"
+          :data-cta="data.callToAction"
           class="hero-cta"
           icon-right="arrow_forward"
           :to="data.link"

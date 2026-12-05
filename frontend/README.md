@@ -115,3 +115,51 @@ safe to re-run). `--help` shows the plan format.
 HTML with `Cache-Control: private, no-cache` (so updated metadata shows after a
 deploy) while hashed `/_nuxt/` assets stay cached for a year. It was written
 against one server's configuration; adapt it to yours.
+
+## Analytics (optional Umami)
+
+The site can report visits to a self-hosted [Umami](https://umami.is) instance.
+It is off unless both settings are present in `frontend/.env` when the site is
+built (PM2 does not load that file at runtime, so changes need a rebuild and
+deploy):
+
+```bash
+NUXT_PUBLIC_UMAMI_SRC=https://stats.example.com/script.js
+NUXT_PUBLIC_UMAMI_WEBSITE_ID=00000000-0000-4000-8000-000000000000
+```
+
+`NUXT_PUBLIC_UMAMI_SRC` is the tracker script URL (`https://`; `http://` only
+for `localhost`), and the website ID is the UUID Umami shows for the site.
+With either one empty, the page gets no script and the Content Security Policy
+is unchanged (the build prints a warning if only one is set). When both are
+set, an invalid value stops the build.
+
+When enabled:
+
+- The script loads deferred with `data-website-id`, `data-do-not-track="true"`
+  (visitors whose browser sends Do Not Track are not counted),
+  `data-exclude-hash="true"` (in-page `#anchors` are not page views) and
+  `data-domains` set to the host of `NUXT_PUBLIC_SITE_URL` with and without
+  `www.`, so copies of the site on other hosts are not counted (left out when
+  the site URL is `localhost`). Umami sets no cookies and sends its requests
+  without credentials.
+- The CSP adds the script's origin to `script-src` and `connect-src`. The
+  tracker posts events to `api/send` beside the script (for example
+  `https://stats.example.com/api/send`); an Umami server built with a
+  different `COLLECT_API_HOST` is not supported by this CSP.
+- Umami records the page URL including its query string (so UTM campaign
+  parameters work), the page title and the referrer.
+- Page views are counted by Umami itself, including client-side navigation.
+- Custom events, sent with `window.umami.track` (every call is a no-op when the
+  tracker is missing, blocked or failing):
+  - `contact-form-sent`: the CMS accepted a contact form message. No form
+    content, name or email is sent.
+  - `cta-click` with `label`: a click on a call-to-action link (hero buttons,
+    CTA blocks, the header button). Components mark these with
+    `data-cta="<button label>"`.
+  - `outbound-link` with `host`: a click (or middle-click) on a link to another
+    site; only the destination host is sent, never the path or query.
+
+Before enabling it, update the site's privacy policy to describe the analytics.
+The code is in `utils/umami.ts` and `plugins/umami.ts`; tests in
+`tests/umami.test.mjs` and `tests/security-headers.test.mjs`.

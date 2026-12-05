@@ -125,6 +125,7 @@ import { ref } from 'vue'
 import { useQuasar } from 'quasar'
 
 import type { Highlight, Tone } from '~/types/strapi/blocks'
+import { trackUmamiEvent } from '~/utils/umami'
 
 const props = defineProps<{
   data?: {
@@ -177,6 +178,8 @@ async function submitForm() {
 
     if (!formToken.value || Date.now() - formToken.value.fetchedAt > 60 * 60 * 1000) await loadFormToken()
     await useStrapi().create('contact-messages', { ...formData.value, lastName: lastName.value, formToken: formToken.value?.value })
+    // Analytics (when configured): only that a message was sent, never its content.
+    trackUmamiEvent('contact-form-sent')
 
     $q.notify({
       type: 'positive',

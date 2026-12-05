@@ -13,6 +13,7 @@
       <NuxtLink
         v-if="data.buttonLabel && data.link"
         :to="data.link"
+        :data-cta="data.buttonLabel"
         class="site-btn site-btn-primary"
       >
         {{ data.buttonLabel }}
