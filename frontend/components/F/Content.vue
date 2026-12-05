@@ -16,6 +16,7 @@
 
 <script setup lang="ts">
 import { sanitizeCmsHtml } from '~/utils/sanitizeCmsHtml'
+import { styleSiteName } from '~/utils/styledSiteName'
 
 const props = defineProps<{
   data?: {
@@ -34,7 +35,7 @@ const result = computed(() => {
     && globalSettings.value.siteNameStyled
     && globalSettings.value.siteName !== globalSettings.value.siteNameStyled
   ) {
-    md = md.replaceAll(globalSettings.value.siteName, globalSettings.value.siteNameStyled)
+    md = styleSiteName(md, globalSettings.value.siteName, globalSettings.value.siteNameStyled)
   }
 
   return sanitizeCmsHtml(md)
