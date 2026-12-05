@@ -47,7 +47,7 @@
               aria-required="true"
               autocomplete="name"
               maxlength="100"
-              :rules="[val => !!val || 'Name is required']"
+              :rules="contactFormRules.name"
               lazy-rules
             />
             <q-input
@@ -69,10 +69,7 @@
               autocomplete="email"
               maxlength="254"
               type="email"
-              :rules="[
-                val => !!val || 'Email is required',
-                val => /.+@.+\..+/.test(val) || 'Enter a valid email',
-              ]"
+              :rules="contactFormRules.email"
               lazy-rules
             />
             <q-input
@@ -84,11 +81,7 @@
               type="textarea"
               placeholder="Tell us a little about your business and how we can help."
               :input-style="{ minHeight: '140px' }"
-              :rules="[
-                val => !!val || 'Message is required',
-                val => val.length <= 500 || 'Message must be less than 500 characters',
-                val => val.length > 20 || 'Message must be more than 20 characters',
-              ]"
+              :rules="contactFormRules.message"
               counter
               maxlength="500"
             />
@@ -125,6 +118,7 @@ import { ref } from 'vue'
 import { useQuasar } from 'quasar'
 
 import type { Highlight, Tone } from '~/types/strapi/blocks'
+import { contactFormRules } from '~/utils/contactFormRules'
 import { trackUmamiEvent } from '~/utils/umami'
 
 const props = defineProps<{

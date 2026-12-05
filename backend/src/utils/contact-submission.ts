@@ -15,9 +15,38 @@ export const GLOBAL_SUBMISSION_LIMIT = Number(configuredLimit);
 
 export function normalizeIP(value: string): string {
   const ip = value.trim();
-  if (ip.startsWith('::ffff:') && isIP(ip.slice(7)) === 4) return ip.slice(7);
-  if (isIP(ip) === 6) return new URL(`http://[${ip}]`).hostname.slice(1, -1);
-  return isIP(ip) === 4 ? ip : '';
+  if (isIP(ip) === 4) return ip;
+  if (isIP(ip) !== 6) return '';
+  let address: string;
+  try {
+    address = new URL(`http://[${ip}]`).hostname.slice(1, -1);
+  } catch {
+    return ''; // An address with a zone, such as "fe80::1%eth0".
+  }
+  // IPv4 that arrived over an IPv6 socket ("::ffff:192.0.2.1") is that IPv4 address.
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(address);
+  if (!mapped) return address;
+  const high = parseInt(mapped[1], 16);
+  const low = parseInt(mapped[2], 16);
+  return [high >> 8, high & 255, low >> 8, low & 255].join('.');
+}
+
+/**
+ * What the limits treat as one client: an IPv4 address, or the /64 network of
+ * an IPv6 address. One IPv6 subscriber or server holds at least a /64 and can
+ * post from any of its addresses, so limiting single addresses limits nothing.
+ */
+export function clientKey(ip: string): string {
+  const address = normalizeIP(ip);
+  if (isIP(address) !== 6) return address;
+  const [head, tail] = address.split('::');
+  const groups = head ? head.split(':') : [];
+  if (tail !== undefined) {
+    const end = tail ? tail.split(':') : [];
+    while (groups.length + end.length < 8) groups.push('0');
+    groups.push(...end);
+  }
+  return `${groups.slice(0, 4).join(':')}::/64`;
 }
 
 export function getClientIP(peer: string, forwarded: string, trustedProxies: string[]): string {
@@ -57,23 +86,124 @@ export function validateContact(data: Record<string, unknown>): Record<string, s
   return result;
 }
 
+export type SubmissionLimit = 'client' | 'endpoint';
+
+export interface SubmissionSlot {
+  /** Seconds to wait when the slot was refused; 0 when it was taken. */
+  retryAfter: number;
+  /** The limit that refused the slot, or null when it was taken. */
+  limit: SubmissionLimit | null;
+  /** Gives a taken slot back, for a post that was not accepted after all. */
+  release: () => void;
+}
+
+/**
+ * The limits on accepted posts, kept in memory by the single backend process.
+ *
+ * A client (see clientKey) that was answered "accepted" waits two minutes
+ * before its next post; the endpoint saves at most GLOBAL_SUBMISSION_LIMIT
+ * messages in a rolling minute. A post that is answered 400 takes nothing, so
+ * the visitor can correct it and send again at once.
+ */
 export function createSubmissionLimiter() {
   const deadlines = new Map<string, number>();
-  let attempts: number[] = [];
-  return (ip: string, now = Date.now()): number => {
+  let saves: number[] = [];
+  const waitFor = (client: string, now: number): number => {
     for (const [key, deadline] of deadlines) {
       if (deadline <= now) deadlines.delete(key);
     }
-    const remaining = (deadlines.get(ip) ?? 0) - now;
-    if (remaining > 0) return Math.ceil(remaining / 1000);
-    attempts = attempts.filter((time) => time > now - GLOBAL_SUBMISSION_WINDOW_MS);
-    if (attempts.length >= GLOBAL_SUBMISSION_LIMIT) {
-      return Math.ceil((attempts[0] + GLOBAL_SUBMISSION_WINDOW_MS - now) / 1000);
+    const remaining = (deadlines.get(client) ?? 0) - now;
+    return remaining > 0 ? Math.ceil(remaining / 1000) : 0;
+  };
+  return {
+    /** Seconds until this client may post again, 0 when it may. Takes nothing. */
+    waitFor: (client: string, now = Date.now()): number => waitFor(client, now),
+
+    /**
+     * Takes the client's two-minute slot for a post that is answered as
+     * accepted. With `save` (the message is about to be stored and emailed) it
+     * also takes one of the endpoint's places for this minute; a post dropped
+     * as spam passes `save: false`, so that spam cannot use up the places of
+     * real messages. Synchronous: call it before the first `await`, so that
+     * posts arriving together cannot both get through.
+     */
+    take(client: string, { save }: { save: boolean }, now = Date.now()): SubmissionSlot {
+      const refused = (limit: SubmissionLimit, retryAfter: number): SubmissionSlot => ({
+        retryAfter,
+        limit,
+        release: () => {}
+      });
+      const wait = waitFor(client, now);
+      if (wait) return refused('client', wait);
+      if (save) {
+        saves = saves.filter((time) => time > now - GLOBAL_SUBMISSION_WINDOW_MS);
+        if (saves.length >= GLOBAL_SUBMISSION_LIMIT) {
+          return refused(
+            'endpoint',
+            Math.max(1, Math.ceil((saves[0] + GLOBAL_SUBMISSION_WINDOW_MS - now) / 1000))
+          );
+        }
+        saves.push(now);
+      }
+      // Unverified email addresses cannot reserve another person's submission slot.
+      const deadline = now + SUBMISSION_TIMEFRAME_MS;
+      deadlines.set(client, deadline);
+      let held = true;
+      return {
+        retryAfter: 0,
+        limit: null,
+        release: () => {
+          if (!held) return;
+          held = false;
+          if (deadlines.get(client) === deadline) deadlines.delete(client);
+          const index = save ? saves.indexOf(now) : -1;
+          if (index !== -1) saves.splice(index, 1);
+        }
+      };
     }
-    attempts.push(now);
-    // Unverified email addresses cannot reserve another person's submission slot.
-    deadlines.set(ip, now + SUBMISSION_TIMEFRAME_MS);
-    return 0;
+  };
+}
+
+const REFUSAL_REASON: Record<SubmissionLimit, string> = {
+  client: 'the sender has to wait before sending another message',
+  endpoint: `the limit of ${GLOBAL_SUBMISSION_LIMIT} messages a minute for the whole form is reached`
+};
+
+/**
+ * Logs posts answered 429 without letting a flood fill the log: the first
+ * refusal by a limit is written at once, the ones that follow are counted and
+ * written as one line a minute. No address is logged; the web server's access
+ * log has the requests themselves.
+ */
+export function createRefusalLog(
+  write: (message: string) => void,
+  intervalMs = 60 * 1000,
+  schedule: (callback: () => void, ms: number) => void = (callback, ms) => {
+    setTimeout(callback, ms).unref();
+  }
+) {
+  const pending: Record<SubmissionLimit, number | null> = { client: null, endpoint: null };
+  const summarize = (limit: SubmissionLimit) => {
+    const count = pending[limit];
+    if (!count) {
+      pending[limit] = null;
+      return;
+    }
+    write(
+      `${count} more contact message${count === 1 ? '' : 's'} refused (429) in the last ` +
+        `${Math.round(intervalMs / 1000)} seconds: ${REFUSAL_REASON[limit]}.`
+    );
+    pending[limit] = 0;
+    schedule(() => summarize(limit), intervalMs);
+  };
+  return (limit: SubmissionLimit): void => {
+    if (pending[limit] !== null) {
+      pending[limit]++;
+      return;
+    }
+    write(`Contact message refused (429): ${REFUSAL_REASON[limit]}.`);
+    pending[limit] = 0;
+    schedule(() => summarize(limit), intervalMs);
   };
 }
 

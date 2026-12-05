@@ -1,3 +1,19 @@
+// nodemailer by default waits up to 2 minutes to connect and 10 minutes on a
+// silent connection. Give up much sooner: an unreachable mail server then ends
+// as a logged failure while the contact message stays saved (marked not sent),
+// and the admin's "Send email" action is answered before a proxy times out.
+const smtpTimeouts = (env) => {
+  const seconds = env.int('SMTP_TIMEOUT_SECONDS', 20);
+  // Blank or unusable values keep the default; nodemailer's own maximum wait is 10 minutes.
+  const timeout = (seconds >= 1 ? Math.min(seconds, 600) : 20) * 1000;
+  return {
+    connectionTimeout: timeout,
+    greetingTimeout: timeout,
+    socketTimeout: timeout,
+    dnsTimeout: timeout
+  };
+};
+
 export default ({ env }) => ({
   'material-symbols': true,
   // EMAIL_PROVIDER=smtp sends through any SMTP server (e.g. Zoho Mail);
@@ -11,6 +27,7 @@ export default ({ env }) => ({
               host: env('SMTP_HOST'),
               port: env.int('SMTP_PORT', 465),
               secure: env.bool('SMTP_SECURE', true),
+              ...smtpTimeouts(env),
               ...(env('SMTP_USERNAME')
                 ? { auth: { user: env('SMTP_USERNAME'), pass: env('SMTP_PASSWORD') } }
                 : {})

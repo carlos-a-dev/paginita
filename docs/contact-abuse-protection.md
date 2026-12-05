@@ -4,14 +4,39 @@ The server checks the honeypot when present; the form now sends it in the API
 payload. It is discarded before saving or emailing. Bots can leave honeypots
 empty, so this is only one signal, not proof that a sender is human.
 
-The single backend process reserves IP submission slots synchronously, before
-validation or database work. One IP can attempt a submission every two minutes.
-An endpoint-wide ceiling defaults to 120 distinct eligible IP attempts in a
-rolling minute. Each backend installation can set CONTACT_GLOBAL_SUBMISSION_LIMIT
-to an integer from 1 to 1000 for its own traffic. Repeated requests from one IP do not consume additional global
-slots. Both protections return HTTP 429 with Retry-After. Successful submissions
-are also checked in the database so restarting the process does not reset their
-cooldown or the recent-submission ceiling.
+## Limits
+
+Two limits apply to posts the API answers as accepted. Both return HTTP 429
+with `Retry-After`.
+
+- **One accepted post per client every two minutes.** A client is an IPv4
+  address or an IPv6 /64 network: one IPv6 subscriber or server holds at least
+  a /64 and could otherwise post from a new address each time.
+- **An endpoint-wide ceiling**, by default 120 saved messages in a rolling
+  minute. Each backend installation can set `CONTACT_GLOBAL_SUBMISSION_LIMIT`
+  to an integer from 1 to 1000 for its own traffic.
+
+Only an accepted post takes the client's slot. A post answered 400 (a field
+that fails validation, a missing or expired form token) takes nothing, so the
+visitor can correct it and send again at once; a save that fails gives the
+slot back. A client that holds a slot is answered 429 before its post is
+looked at. A post dropped as spam (by the spam rules, or for a form token that
+is too young, see "Form token") is answered as accepted and takes the slot
+like a saved message, so the post that follows is answered 429 either way and
+cannot be used to tell the two apart. It does not count towards the ceiling,
+which only counts messages about to be saved: neither invalid requests nor
+spam can use up the places of real messages.
+
+The single backend process keeps both limits in memory and takes the slot
+synchronously, before any database work, so posts arriving together cannot
+both get through. Saved messages are also checked in the database (one query
+for the messages of the last two minutes), so restarting the process does not
+reset their cooldown or the ceiling.
+
+Refused posts are logged without addresses: the first one at once
+(`Contact message refused (429): ...`, naming the limit), then one line a
+minute with the number that followed, so a flood cannot fill the log. The web
+server's access log has the individual requests.
 
 Unverified email addresses do not create cooldowns: someone submitting another
 person's email cannot block that person at a different IP. Blacklist rules are
@@ -54,5 +79,27 @@ traffic occurs below the ceiling, add a server-verified bot challenge. Do not
 claim that a honeypot or an IP address establishes the sender's identity.
 
 Validation covers filled honeypots, direct controller calls, concurrent calls,
-email-address impersonation, endpoint-wide limits, and database cooldowns after
-a process restart. No production messages are submitted by these tests.
+email-address impersonation, refused posts that must not take a slot, IPv6
+networks, endpoint-wide limits, and database cooldowns after a process
+restart. No production messages are submitted by these tests.
+
+## Notification email
+
+Saving a message and emailing its notification are separate. The email starts
+once the message is committed and the visitor's answer does not wait for it:
+a slow or unreachable mail server cannot delay or fail a submission, and
+cannot hold up the database while it is tried. A message is marked `sent`
+only when the mail server has accepted the notification. When delivery fails
+the message stays saved with `sent` false and the backend logs
+`Contact email delivery failed` with the message id and the server's reason;
+a delivery cut short by a restart leaves `sent` false without a log line.
+Either way the "Send email" action on the message in the admin panel sends it
+again.
+
+With `EMAIL_PROVIDER=smtp` the connection gives up after
+`SMTP_TIMEOUT_SECONDS` (default 20) without an answer, instead of
+nodemailer's defaults of up to 10 minutes.
+
+The form checks its fields with the same limits as the API
+(`frontend/utils/contactFormRules.ts`), measured after trimming as the API
+does; `frontend/tests/contact-form-rules.test.mjs` fails when they disagree.
