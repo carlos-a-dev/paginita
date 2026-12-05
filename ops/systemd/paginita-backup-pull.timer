@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily pull of alvasori.net production backups
+Description=Daily pull of Paginita production backups
 
 [Timer]
 OnCalendar=*-*-* 12:00:00

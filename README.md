@@ -57,13 +57,15 @@ Run from the repository root:
 The usual way to release: push `main` and deploy it immediately.
 
 ```bash
-git config paginita.deployRemote user@host   # once per checkout (stays local)
-ops/ship.sh                                  # push main, then deploy now
-ops/ship.sh --force                          # ...and rebuild even if already deployed
+git config paginita.deployRemote user@host              # once per checkout (stays local)
+git config paginita.deployPath /var/www/example.com     # checkout path on the server
+ops/ship.sh                                             # push main, then deploy now
+ops/ship.sh --force                                     # ...and rebuild even if already deployed
 ```
 
 It refuses to run off `main`, with uncommitted changes to tracked files, or
-when `main` is behind `origin/main`. After pushing it runs `ops/deploy-now.sh`
+when `main` is behind `origin/main`, and stops before pushing if the deploy
+target or path is not set. After pushing it runs `ops/deploy-now.sh`
 and exits with the deployment's status. Cron would deploy the same commit a few
 minutes later; the deployment lock keeps the two from overlapping.
 
@@ -78,7 +80,9 @@ ops/deploy-now.sh --force  # rebuild and restart anyway
 ```
 
 The target comes from `PAGINITA_DEPLOY_REMOTE=user@host` or, when unset, from
-`git config paginita.deployRemote`.
+`git config paginita.deployRemote`; the checkout path on the server from
+`PAGINITA_DEPLOY_PATH` or `git config paginita.deployPath`. It refuses to run
+when either is missing.
 
 It starts `deploy.sh --wait` detached on the server, so closing the terminal or
 losing the connection does not stop the build, and it waits for a running cron
@@ -147,26 +151,28 @@ archive into `backend/public`, and start the backend again.
 ### Off-server copies (`ops/pull-backups.sh`)
 
 Run on a workstation with SSH access to production. It pulls new backups into
-`~/backups/alvasori-prod/paginita` (never mirroring deletions, so a wiped server
+`~/backups/paginita` (`PAGINITA_BACKUP_LOCAL_DIR`; never mirroring deletions, so a wiped server
 can't erase local copies), checks the newest database copy, keeps 30 days
 locally, and exits non-zero if the newest backup is over 48 hours old.
 
 To run it daily as a systemd user timer (catches up after the machine was off):
 
 ```bash
-mkdir -p ~/.config/systemd/user && cp ops/systemd/alvasori-backup-pull.* ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now alvasori-backup-pull.timer
+mkdir -p ~/.config/systemd/user && cp ops/systemd/paginita-backup-pull.* ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now paginita-backup-pull.timer
 ```
 
-The service path assumes the checkout is at `~/projects/paginita`.
+The service path assumes the checkout is at `~/projects/paginita`, and it reads
+its settings (at least `PAGINITA_BACKUP_REMOTE`) from
+`~/.config/paginita/backup-pull.env`.
 
 Production setup: the home server pulls with its own key, which prod's
 `authorized_keys` restricts to read-only rsync of the backup folder:
 
 ```text
-command="/usr/bin/rrsync -ro /home/carlos/backups/paginita",restrict ssh-ed25519 AAAA… alvasori-backup-pull@alvasori
+command="/usr/bin/rrsync -ro /home/carlos/backups/paginita",restrict ssh-ed25519 AAAA… paginita-backup-pull
 ```
 
-Its `~/alvasori-backups/pull.env` sets `PAGINITA_BACKUP_REMOTE`, `PAGINITA_BACKUP_SSH_KEY`,
-`PAGINITA_BACKUP_REMOTE_DIR=.` and `PAGINITA_BACKUP_LOCAL_DIR`; the service adds
-`EnvironmentFile=%h/alvasori-backups/pull.env`. Enable lingering
+Its `~/.config/paginita/backup-pull.env` sets `PAGINITA_BACKUP_REMOTE`,
+`PAGINITA_BACKUP_SSH_KEY`, `PAGINITA_BACKUP_REMOTE_DIR=.` and, optionally,
+`PAGINITA_BACKUP_LOCAL_DIR`. Enable lingering
 (`sudo loginctl enable-linger carlos`) so the timer runs without a login session.

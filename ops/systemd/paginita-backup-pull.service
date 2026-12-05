@@ -1,0 +1,10 @@
+[Unit]
+Description=Pull Paginita production backups
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# PAGINITA_BACKUP_REMOTE and the other settings (see ops/pull-backups.sh).
+EnvironmentFile=-%h/.config/paginita/backup-pull.env
+ExecStart=%h/projects/paginita/ops/pull-backups.sh
