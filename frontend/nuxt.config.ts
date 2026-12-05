@@ -1,3 +1,4 @@
+import { cspOriginSettings } from './utils/cspOriginSettings'
 import { umamiSettings } from './utils/umami'
 
 const strapiUrl = process.env.NUXT_PUBLIC_STRAPI_URL ?? 'http://localhost:1337'
@@ -46,11 +47,8 @@ export default defineNuxtConfig({
     // Server-only; must match the CMS's CONTACT_FORM_SECRET. Read at build time.
     contactFormSecret: process.env.NUXT_CONTACT_FORM_SECRET || '',
     security: {
-      styleOrigins: 'https://fonts.googleapis.com',
-      fontOrigins: 'https://fonts.gstatic.com',
-      imageOrigins: '',
-      connectOrigins: '',
       // Read at build time: PM2 does not load frontend/.env at runtime.
+      ...cspOriginSettings(process.env),
       hstsIncludeSubdomains: process.env.NUXT_SECURITY_HSTS_INCLUDE_SUBDOMAINS === 'true',
     },
     public: {

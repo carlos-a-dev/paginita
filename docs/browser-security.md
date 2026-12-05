@@ -35,6 +35,12 @@ For different fonts, change the stylesheet in nuxt.config.ts and configure its
 style and font origins together. Values are normalized to origins; executable
 schemes, credentials, wildcards, and directive injection are rejected.
 
+These four are read when the frontend is built (PM2 does not load
+`frontend/.env` at runtime), so changing one needs a rebuild and deploy, not
+just a restart. An unset variable keeps its default; one set to an empty value
+allows no extra origin. An invalid value stops the build with the variable's
+name instead of breaking every page at runtime.
+
 These settings are installation-wide. Run separate backend/frontend instances
 for different sites; this configuration does not introduce tenant isolation
 within a shared database or process.
