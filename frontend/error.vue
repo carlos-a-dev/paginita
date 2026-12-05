@@ -41,7 +41,7 @@
           <a
             href="/"
             class="site-btn site-btn-primary"
-            @click.prevent="handleErrorClear"
+            @click="goHome"
           >
             <q-icon
               name="fas fa-home"
@@ -78,7 +78,13 @@ import { errorPageText } from '~/utils/errorPage'
 const props = defineProps({
   error: Object as () => ({ statusCode: number, message?: string, statusMessage?: string, data?: unknown }),
 })
-const handleErrorClear = () => clearError({ redirect: '/' })
+// A plain click clears the error in place; a modified click (new tab, new
+// window) is left to the browser, which opens / like any link.
+const goHome = (event: MouseEvent) => {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  clearError({ redirect: '/' })
+}
 const showDetails = ref(false)
 
 const text = computed(() => errorPageText(props.error))
