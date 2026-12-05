@@ -1,4 +1,13 @@
+import { umamiSettings } from './utils/umami'
+
 const strapiUrl = process.env.NUXT_PUBLIC_STRAPI_URL ?? 'http://localhost:1337'
+
+// Optional Umami analytics, read at build time (PM2 does not load frontend/.env at
+// runtime). Off unless both are set; values that are set but invalid stop the build.
+const umami = umamiSettings(process.env.NUXT_PUBLIC_UMAMI_SRC, process.env.NUXT_PUBLIC_UMAMI_WEBSITE_ID)
+if (!umami && (process.env.NUXT_PUBLIC_UMAMI_SRC?.trim() || process.env.NUXT_PUBLIC_UMAMI_WEBSITE_ID?.trim())) {
+  console.warn('Umami analytics is off: set both NUXT_PUBLIC_UMAMI_SRC and NUXT_PUBLIC_UMAMI_WEBSITE_ID to enable it.')
+}
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -49,6 +58,9 @@ export default defineNuxtConfig({
       privacyPolicyPath: '/privacy-policy',
       accessibilityStatementPath: '/accessibility',
       termsOfServicePath: '/terms-of-service',
+      // Read at build time; the CSP allows the script's origin only when both are set.
+      umamiSrc: umami?.src || '',
+      umamiWebsiteId: umami?.websiteId || '',
     },
   },
   srcDir: '.',

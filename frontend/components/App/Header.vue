@@ -33,6 +33,7 @@
         <NuxtLink
           v-if="navigation?.cta"
           :to="navigation.cta.url"
+          :data-cta="navigation.cta.label"
           class="site-btn site-btn-dark header-cta gt-sm"
         >
           {{ navigation.cta.label }}
