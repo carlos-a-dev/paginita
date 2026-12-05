@@ -34,8 +34,7 @@ exports, provider records, and backups. Designate a privacy-request owner and
 incident owner. See contact-data-policy.md. Verify privacy links, published CMS
 content, SEO, and mobile navigation in that deployment.
 
-Legal requirements depend on the operator and affected jurisdictions. The original
-Florida audit is preserved separately in legal/florida.md; it is not the policy
-for every CMS installation. Obtain site-specific legal review where needed.
+Legal requirements depend on the operator and affected jurisdictions; they are not
+the policy for every CMS installation. Obtain site-specific legal review where needed.
 
 These changes do not publish CMS content or alter live provider settings.

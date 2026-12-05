@@ -37,8 +37,8 @@ it. Audit Public and Authenticated roles after CMS permission changes.
 5. Document remediation, notifications, and the legal basis for any exception.
    Verify restoration and monitor for recurrence. Review the retention policy.
 
-For sites with Florida obligations, see [the jurisdiction-specific reference](legal/florida.md).
-Other sites need their own legal review; Florida requirements are not CMS defaults.
+Breach-notification and consumer-protection rules depend on the operator and the
+affected jurisdictions; each site needs its own legal review. None of them are CMS defaults.
 
 The operator still needs to enable cleanup, designate an incident owner,
 and verify email, backup, hosting, and access controls. This document does
