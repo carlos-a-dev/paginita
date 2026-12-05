@@ -13,7 +13,7 @@ export default function useSeo(pageSeo?: MaybeRefOrGetter<Partial<SEO> | null | 
   const metadata = computed(() => buildSeo({
     page: toValue(pageSeo),
     global: globalSettings.value?.seo,
-    siteName: globalSettings.value?.siteName || 'AlvaSori',
+    siteName: globalSettings.value?.siteName || 'Paginita',
     siteDescription: globalSettings.value?.siteDescription,
     siteLogo: globalSettings.value?.siteLogo,
     siteUrl: config.public.siteUrl,
