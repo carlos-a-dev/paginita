@@ -265,7 +265,7 @@ test('different site installations can choose independent endpoint ceilings', ()
 test('spam checks block the patterns seen in real spam', () => {
   const spam = [
     { name: 'MbiXMuXHJcVfosjDkfYVHGPI', email: 'someone@example.com', message: 'tKkRENbizAfXplvjRwrkdtf' },
-    { name: 'Real Name', email: 'di.re.go.ku.ka0.6.4@gmail.com', message: 'Hello, I would like to know more about your services.' },
+    { name: 'Real Name', email: 'ja.ne.do.e0.1.2@gmail.com', message: 'Hello, I would like to know more about your services.' },
     { name: 'CmRCbPTIRPlOauvzBax', email: 'x@example.com', message: 'This message has words but the name is noise.' },
     { name: 'Seller', email: 'seller@example.com', message: 'Cheap links http://a.example and https://b.example today' },
   ];
@@ -276,7 +276,7 @@ test('spam checks block the patterns seen in real spam', () => {
 
 test('spam checks let ordinary messages through', () => {
   const ok = [
-    { name: 'Carlos Alvarez', email: 'carlos.alexander.dev@gmail.com', message: 'this is a test. asd asd fdg dfg dfg' },
+    { name: 'Jane Doe', email: 'jane.doe@gmail.com', message: 'this is a test. asd asd fdg dfg dfg' },
     { name: 'Mary McDonald', email: 'mary@example.com', message: 'Please call me back about a website for my bakery.' },
     { name: 'José Pérez', email: 'jose@example.com', message: 'Necesito ayuda con mi tienda en línea, gracias.' },
     { name: 'Ann', email: 'ann@example.com', message: 'Our site is https://ann.example, can you improve the SEO?' },
