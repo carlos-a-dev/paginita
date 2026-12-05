@@ -32,6 +32,10 @@ Both services will output their logs prefixed with `[BACKEND]` and `[FRONTEND]` 
 ## Checks
 
 - Unit tests: `cd frontend && node --test tests/*.test.mjs`, `cd backend && node --test tests/*.cjs`.
+- Deployment script: `ops/tests/deploy.test.sh` runs `deploy.sh` against scratch
+  Git repositories with stand-in `pnpm`, `pm2` and `curl` commands (nothing is
+  built, started or sent anywhere). Run it after changing `deploy.sh` or
+  `ops/backup-db.sh`.
 - Browser QA (accessibility, keyboard focus, screenshots) against any running
   site: see [`tools/qa/README.md`](tools/qa/README.md).
 - How-tos: [adding a page block](docs/content-blocks.md),
@@ -90,12 +94,63 @@ deployment rather than starting a second one. Output also goes to `deploy.log`;
 the exit status is `deploy.sh`'s. Per-run logs are kept for 14 days in
 `~/.local/state/paginita/runs`.
 
-The script fetches the upstream branch and updates with a fast-forward merge,
-installs the root lockfile, builds each workspace in sequence, and restarts
-PM2 in production mode. It checks the backend on port 1337 and frontend on
-port 5000 before saving PM2 state and recording the successfully deployed commit.
-A failed deployment is retried on the next run, even if Git already pulled that
-commit. An unhealthy current release also triggers recovery.
+### What a deployment does
+
+The site keeps running on its current build until the new one is ready:
+
+1. **Check.** Fetch the upstream branch. If its commit is already deployed and
+   both health checks pass (backend on port 1337, frontend on port 5000), stop.
+2. **Build apart.** Check the new commit out in a second working tree,
+   `.deploy/build` (ignored by Git), link the checkout's `.env` files into it,
+   install the lockfile and build both workspaces there. The running site's
+   `backend/dist` and `frontend/.output` are not touched, so a failed build
+   changes nothing.
+3. **Back up.** Run `ops/backup-db.sh pre-deploy`. When Strapi starts it alters
+   the database to match the new code, dropping columns and tables the code no
+   longer has, so nothing is restarted without a backup. If no backup is
+   written the deployment stops; the next run tries again and uses the build
+   that is already finished.
+4. **Swap.** Fast-forward the checkout, install its dependencies, move the new
+   builds into place and restart PM2 in production mode. The builds they
+   replace are kept in `.deploy/previous`.
+5. **Verify.** Check both applications for up to a minute, then save PM2 state
+   and record the deployed commit.
+
+When something goes wrong:
+
+- **The build fails:** the site is unchanged. Following runs try the commit
+  again, three times in all (`DEPLOY_BUILD_ATTEMPTS`), then leave it alone.
+  A failed dependency install is retried on every run and does not count.
+- **The new release fails its health checks** (or any part of step 4 fails):
+  the previous builds are put back, the checkout returns to the previous
+  commit and PM2 is restarted. The database is not restored: if the failed
+  release changed it, restore the pre-deploy backup (see Backups). The commit
+  is not tried again.
+- **The deployed commit becomes unhealthy:** it is restarted, not rebuilt.
+  This also happens when the remote cannot be reached.
+- **A run is killed in the middle of step 4** (reboot, out of memory): the
+  next run first returns to the release that was being replaced, then deploys
+  again.
+
+A commit the script has given up on is tried again with `--force`, or replaced
+by pushing a fix. `--force` always builds, backs up and restarts, and is also
+how a changed `.env` file takes effect (the frontend reads its file at build
+time).
+
+Good to know:
+
+- Local changes on the server are built too: edits to tracked files, and
+  untracked files under `backend/` and `frontend/` that Git does not ignore
+  (the log names them). Files Git ignores are not, except `.env` files;
+  database copies are never carried over. An edit to a file the new commit
+  also changes, or an untracked file the commit adds, stops the deployment
+  before the build until it is resolved on the server.
+- On a first deployment there is no database yet and the backup is skipped.
+  `ops/backup-db.sh` only handles SQLite; with another database, set
+  `DEPLOY_SKIP_BACKUP=1` and back it up by other means.
+- The build tree has its own `node_modules`. pnpm hard-links packages from
+  its store, so this takes little extra space when both are on one filesystem.
+- To undo a release that passed its checks, revert the commit and ship again.
 
 State and an atomic deployment lock live in
 `${XDG_STATE_HOME:-$HOME/.local/state}/paginita`. Only one deployment runs at a
@@ -144,6 +199,12 @@ retention period so deleted records don't live on in backups.
 ```cron
 30 3 * * * /var/www/example.com/ops/backup-db.sh >> /home/deploy/.local/state/paginita/backup.log 2>&1
 ```
+
+`deploy.sh` runs the script with the label `pre-deploy` before it restarts the
+applications, and does not go on without the "Backup written" line. The exit
+status is 0 when a backup was written (also when another backup is already
+running, without that line), 3 when there is no database file yet, and 1 for
+any other failure.
 
 To restore, stop the backend, replace `backend/.tmp/data.db` with the
 decompressed file (`gunzip -c paginita-…db.gz > data.db`), extract the uploads

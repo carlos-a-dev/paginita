@@ -14,6 +14,10 @@
 #   - the live database's directory (e.g. data.db.before-* copies)
 #   - the repository root (stray *.db files)
 # The live database and its -journal/-wal/-shm files are never touched.
+#
+# Exit status: 0 with a "Backup written" line when a backup was made (also 0,
+# without that line, when another backup is running); 3 when there is no
+# database file yet; 1 for any other failure. deploy.sh relies on these.
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -44,7 +48,7 @@ DB_FILENAME="$(grep -E '^DATABASE_FILENAME=' "$BACKEND_DIR/.env" 2>/dev/null | t
 DB_FILENAME="${DB_FILENAME:-.tmp/data.db}"
 # database.ts joins it to __dirname/../.. (backend/dist/config -> backend).
 [[ "$DB_FILENAME" = /* ]] && DB_PATH="$DB_FILENAME" || DB_PATH="$BACKEND_DIR/$DB_FILENAME"
-[[ -f "$DB_PATH" ]] || { log "Database not found: $DB_PATH"; exit 1; }
+[[ -f "$DB_PATH" ]] || { log "Database not found: $DB_PATH"; exit 3; }
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 DB_OUT="$BACKUP_DIR/paginita-$STAMP-$LABEL.db"
