@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests deploy.sh against scratch Git repositories, with fake pnpm, pm2, curl,
-# node and sleep commands on PATH. Git, flock and ops/backup-db.sh are real.
+# node and sleep commands on PATH (and an mv that can stop the run at a chosen
+# move). Git, flock and ops/backup-db.sh are real.
 # Everything happens in a temporary directory; no network, no PM2, no builds.
 # Usage: ops/tests/deploy.test.sh [-v]      (-v prints each deploy.sh run)
 set -euo pipefail
@@ -69,16 +70,42 @@ case "$1" in
     if [ -e "$FAKE_CTL/fail-pm2" ]; then exit 1; fi
     cat "$FAKE_SITE/backend/dist/version" > "$FAKE_CTL/running" 2>/dev/null || echo none > "$FAKE_CTL/running"
     rm -f "$FAKE_CTL/down-until-restart"
-    # Simulates the deployment being killed right after the restart (once).
+    # Simulates the deployment being killed right after a restart: the Nth
+    # one from now, N being the number in the file (empty means the next).
     if [ -e "$FAKE_CTL/kill-at-restart" ]; then
-      rm "$FAKE_CTL/kill-at-restart"
-      kill -9 "$PPID"
+      left=$(cat "$FAKE_CTL/kill-at-restart")
+      if [ "${left:-1}" -le 1 ]; then
+        rm "$FAKE_CTL/kill-at-restart"
+        kill -9 "$PPID"
+      else
+        echo $((left - 1)) > "$FAKE_CTL/kill-at-restart"
+      fi
     fi
     ;;
   save)
     if [ -e "$FAKE_CTL/fail-pm2-save" ]; then exit 1; fi
+    if [ -e "$FAKE_CTL/kill-at-save" ]; then
+      rm "$FAKE_CTL/kill-at-save"
+      kill -9 "$PPID"
+    fi
     ;;
 esac
+FAKE
+
+  # The real mv, except that a move whose arguments contain the text in the
+  # "kill-at-mv" file kills the deployment instead (once).
+  cat > "$S/bin/mv" <<'FAKE'
+#!/usr/bin/env bash
+if [ -e "$FAKE_CTL/kill-at-mv" ]; then
+  case "$*" in
+    *"$(cat "$FAKE_CTL/kill-at-mv")"*)
+      rm "$FAKE_CTL/kill-at-mv"
+      kill -9 "$PPID"
+      exit 1
+      ;;
+  esac
+fi
+exec /usr/bin/mv "$@"
 FAKE
 
   # Health: fails while a "down" file exists, for the next N calls in "flaky",
@@ -541,16 +568,27 @@ deploy
 status_is 137
 is "the killed run left the checkout on the new commit" "$(site_head)" "$(origin_head)"
 is "build still live" "$(live_version)" v1
+# Stop the next run at the backup, to see the recovery on its own.
+exec 8>"$S/backups/.lock"
+flock -n 8
 deploy
+exec 8>&-
 status_is 1
 says "An earlier run stopped in the middle of a release; returning to commit $before_head first."
-says "Using the build of $(origin_head) that an earlier run finished."
-says "Rolled back: the previous build is serving again."
-is "previous build is live" "$(live_version)" v1
-is "running version" "$(running)" v1
+says "The running site was not restarted and keeps serving commit $before_head."
+says "The database backup failed; nothing was changed."
+never "pm2"
+is "build still live" "$(live_version)" v1
 is "checkout is back on the previous commit" "$(site_head)" "$before_head"
 is "previous lockfile is installed" "$(cat "$SITE/node_modules/.lock")" "lock 1"
 is "no marker is left" "$(ls "$SITE/.deploy" | grep -c releasing || true)" 0
+deploy
+status_is 1
+says_not "An earlier run stopped"
+says "Using the build of $(origin_head) that an earlier run finished."
+says "Rolled back: the previous build is serving again."
+is "previous build is live" "$(live_version)" v1
+is "checkout is back on the previous commit" "$(site_head)" "$before_head"
 
 scenario "Run killed right after the restart: the next run returns to the previous build"
 deployed_v1 killed-after-restart
@@ -577,22 +615,143 @@ is "its previous build is v1" "$(cat "$SITE/.deploy/previous/backend-dist/versio
 
 scenario "Run killed between moving the old build out and the new one in"
 deployed_v1 killed-mid-swap
+before_head=$(site_head)
+echo 'lock 2' > "$DEV/pnpm-lock.yaml"
+push_version v2
+echo '/.deploy/build/backend/dist' > "$CTL/kill-at-mv"
+deploy
+status_is 137
+is "the killed run left no backend build in place" "$(live_version)" none
+is "the killed run left the checkout on the new commit" "$(site_head)" "$(origin_head)"
+# Stop the next run before it builds again, to see the recovery on its own.
+touch "$CTL/fail-install-build-tree"
+deploy
+status_is 1
+says "An earlier run stopped in the middle of a release; returning to commit $before_head first."
+is "backend build is back" "$(live_version)" v1
+is "frontend build was left alone" "$(frontend_version)" v1
+is "checkout is back on the previous commit" "$(site_head)" "$before_head"
+is "previous lockfile is installed" "$(cat "$SITE/node_modules/.lock")" "lock 1"
+is "no marker is left" "$(ls "$SITE/.deploy" | grep -c releasing || true)" 0
+rm "$CTL/fail-install-build-tree"
+deploy
+status_is 0
+is "the commit deploys afterwards" "$(live_version)" v2
+is "its previous build is v1" "$(cat "$SITE/.deploy/previous/backend-dist/version")" v1
+
+scenario "Run killed between the two build directories"
+deployed_v1 killed-between-dirs
+before_head=$(site_head)
+push_version v2
+echo '/.deploy/previous/frontend-.output' > "$CTL/kill-at-mv"
+deploy
+status_is 137
+is "the killed run swapped the backend" "$(live_version)" v2
+is "the killed run had not swapped the frontend" "$(frontend_version)" v1
+touch "$CTL/fail-install-build-tree"
+deploy
+status_is 1
+is "backend build is back" "$(live_version)" v1
+is "frontend build was left alone" "$(frontend_version)" v1
+is "checkout is back on the previous commit" "$(site_head)" "$before_head"
+
+scenario "A release that kills the deployment each time it starts is tried twice, not forever"
+deployed_v1 killed-every-time
+before_head=$(site_head)
+push_version v2
+touch "$CTL/kill-at-restart"
+deploy
+status_is 137
+# The second run restarts twice: for the rollback, then for its own release.
+echo 2 > "$CTL/kill-at-restart"
+deploy
+status_is 137
+says "An earlier run stopped in the middle of a release"
+says "Rolled back: the previous build is serving again."
+happened "pnpm build in build-tree"
+deploy
+status_is 1
+says "The release of $(origin_head) was interrupted twice."
+says "failed to deploy and is not tried again. Push a fix or run with --force."
+never "pnpm build"
+is "previous build is live" "$(live_version)" v1
+is "running version" "$(running)" v1
+is "checkout is on the previous commit" "$(site_head)" "$before_head"
+says_not "Backup written"
+deploy
+status_is 1
+never "pnpm"
+never "pm2"
+deploy --force
+status_is 0
+is "--force deploys it" "$(live_version)" v2
+
+scenario "Run killed again while it was rolling back"
+deployed_v1 killed-in-rollback
+before_head=$(site_head)
+push_version v2-unhealthy
+touch "$CTL/kill-at-restart"
+deploy
+status_is 137
+touch "$CTL/kill-at-restart"
+deploy
+status_is 137
+is "the builds were put back before the kill" "$(live_version)" v1
+touch "$CTL/fail-install-build-tree"
+deploy
+status_is 1
+says "An earlier run stopped in the middle of a release; returning to commit $before_head first."
+says "Rolled back: the previous build is serving again."
+happened "pm2 startOrRestart"
+is "previous build is live" "$(live_version)" v1
+is "running version" "$(running)" v1
+is "checkout is on the previous commit" "$(site_head)" "$before_head"
+is "no marker is left" "$(ls "$SITE/.deploy" | grep -c releasing || true)" 0
+
+scenario "Run killed while saving PM2 state: the healthy release is not rolled back"
+deployed_v1 killed-at-save
+push_version v2
+touch "$CTL/kill-at-save"
+deploy
+status_is 137
+is "new build is live" "$(live_version)" v2
+deploy
+status_is 0
+says_not "An earlier run stopped"
+says_not "Rolling back"
+is "new build is live" "$(live_version)" v2
+is "deployed commit is recorded" "$(recorded)" "$(origin_head)"
+
+scenario "Killed release whose previous builds were deleted by hand"
+deployed_v1 previous-deleted
+push_version v2
+touch "$CTL/kill-at-restart"
+deploy
+status_is 137
+rm -rf "$SITE/.deploy/previous"
+touch "$CTL/fail-install-build-tree"
+deploy
+status_is 1
+says "The previous builds in $SITE/.deploy/previous are gone; the builds in place stay."
+says "There is no previous build to return to. Inspect PM2 logs."
+is "the new build stays" "$(live_version)" v2
+is "the checkout stays on the new commit" "$(site_head)" "$(origin_head)"
+
+scenario "Leftover marker after the checkout was repaired by hand"
+deployed_v1 stale-marker
 push_version v2
 deploy
 status_is 0
-# Rebuild the state such a kill leaves: backend/dist moved out, nothing moved in yet.
-push_version v3
-rm -rf "$SITE/.deploy/previous"
-mkdir -p "$SITE/.deploy/previous"
-mv "$SITE/backend/dist" "$SITE/.deploy/previous/backend-dist"
-printf '%s\nswapping\n' "$(site_head)" > "$SITE/.deploy/releasing"
-touch "$CTL/fail-build"
+# A marker naming a commit the checkout no longer descends from.
+other=$(git -C "$DEV" -c user.name='Example Dev' -c user.email=dev@example.com commit-tree -m 'unrelated' "$(git -C "$DEV" rev-parse 'HEAD^{tree}')")
+git -C "$SITE" fetch --quiet "$DEV" "$other" 2>/dev/null || git -C "$DEV" push --quiet "$SITE" "$other:refs/heads/unrelated"
+printf '%s\nswapping\n%s\n' "$other" "$(site_head)" > "$SITE/.deploy/releasing"
 deploy
-status_is 1
-says "An earlier run stopped in the middle of a release"
-is "backend build is back" "$(live_version)" v2
-is "frontend build was left alone" "$(frontend_version)" v2
-says "The build failed (attempt 1 of 3 for this commit)."
+status_is 0
+says "Ignoring $SITE/.deploy/releasing: the checkout is no longer where that release left it."
+says "is already deployed and healthy."
+is "build untouched" "$(live_version)" v2
+is "checkout untouched" "$(site_head)" "$(origin_head)"
 
 scenario "Unhealthy release when one build did not exist before"
 deployed_v1 one-missing

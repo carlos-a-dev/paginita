@@ -224,7 +224,7 @@ swap_in() {
   rm -rf "$DEPLOY_DIR/previous.old" || return 1
   mkdir -p "$PREVIOUS_DIR" || return 1
   # From here on .deploy/previous holds what this release replaced.
-  write_file "$RELEASING" "$PREVIOUS_COMMIT" swapping || return 1
+  write_file "$RELEASING" "$PREVIOUS_COMMIT" swapping "$TARGET_COMMIT" || return 1
   SWAPPING=1
   for name in "${RELEASE_DIRS[@]}"; do
     slot=${name//\//-}
@@ -242,7 +242,10 @@ swap_in() {
 # Every step is attempted even if an earlier one fails.
 roll_back() {
   local name slot restored=0 missing=0
-  if [ "$SWAPPING" -eq 1 ]; then
+  if [ "$SWAPPING" -eq 1 ] && [ ! -d "$PREVIOUS_DIR" ]; then
+    log "The previous builds in $PREVIOUS_DIR are gone; the builds in place stay."
+    missing=1
+  elif [ "$SWAPPING" -eq 1 ]; then
     for name in "${RELEASE_DIRS[@]}"; do
       slot=${name//\//-}
       if [ -e "$PREVIOUS_DIR/$slot" ]; then
@@ -273,11 +276,13 @@ roll_back() {
   else
     select_node "$SCRIPT_DIR" || true
   fi
-  if [ "$RESTARTED" -eq 0 ] || { [ "$restored" -eq 0 ] && [ "$missing" -eq 0 ]; }; then
+  if [ "$RESTARTED" -eq 0 ]; then
     log "The running site was not restarted and keeps serving commit $PREVIOUS_COMMIT."
-  elif [ "$restored" -eq 0 ]; then
+  elif [ "$restored" -eq 0 ] && [ "$missing" -eq 1 ]; then
     log "There is no previous build to return to. Inspect PM2 logs."
   else
+    # Also when nothing had to be put back: an earlier run may have been killed
+    # after it restored the builds and before it restarted the applications.
     log "Rolling back to the previous build (commit $PREVIOUS_COMMIT)..."
     restart_apps || log "PM2 could not restart the previous build."
     if wait_healthy 30 2; then
@@ -310,8 +315,9 @@ main() {
   BUILD_DIR="$DEPLOY_DIR/build"
   PREVIOUS_DIR="$DEPLOY_DIR/previous"
   BUILT_STAMP="$DEPLOY_DIR/built-commit"
-  # Exists while a release is changing the checkout: the commit to return to,
-  # then "swapping" once the builds are being replaced.
+  # Exists while a release is changing the checkout. Lines: the commit to
+  # return to; "merging", or "swapping" once the builds are being replaced;
+  # the commit being released.
   RELEASING="$DEPLOY_DIR/releasing"
   MAX_BUILD_ATTEMPTS="${DEPLOY_BUILD_ATTEMPTS:-3}"
   PREVIOUS_COMMIT=''
@@ -360,9 +366,10 @@ main() {
   # A run that was killed in the middle of a release (reboot, out of memory)
   # left the checkout half-way. Return to the release it was replacing first.
   if [ -f "$RELEASING" ]; then
-    local stage=''
-    { read -r PREVIOUS_COMMIT && read -r stage; } < "$RELEASING" || true
-    if git cat-file -e "${PREVIOUS_COMMIT:-none}^{commit}" 2>/dev/null; then
+    local stage='' interrupted=''
+    { read -r PREVIOUS_COMMIT && read -r stage && read -r interrupted; } < "$RELEASING" || true
+    if git cat-file -e "${PREVIOUS_COMMIT:-none}^{commit}" 2>/dev/null &&
+       git merge-base --is-ancestor "$PREVIOUS_COMMIT" HEAD; then
       log "An earlier run stopped in the middle of a release; returning to commit $PREVIOUS_COMMIT first."
       MERGED=1
       if [ "$stage" = swapping ]; then
@@ -373,7 +380,19 @@ main() {
       MERGED=0
       SWAPPING=0
       RESTARTED=0
+      # A release that takes this script down with it when it starts (out of
+      # memory, a reboot) gets one more try, not one every run.
+      if [ "$stage" = swapping ] && [ -n "$interrupted" ]; then
+        if [ "$(cat "$STATE_DIR/interrupted-commit" 2>/dev/null || true)" = "$interrupted" ]; then
+          log "The release of $interrupted was interrupted twice."
+          write_file "$STATE_DIR/failed-commit" "$interrupted" || log "Could not record the failed commit."
+        else
+          write_file "$STATE_DIR/interrupted-commit" "$interrupted" || true
+        fi
+      fi
     else
+      # Someone repaired the checkout by hand since; that wins.
+      log "Ignoring $RELEASING: the checkout is no longer where that release left it."
       rm -f "$RELEASING"
     fi
   fi
@@ -423,6 +442,7 @@ main() {
     fi
   else
     ATTEMPTS=0
+    rm -f "$STATE_DIR/interrupted-commit"
   fi
 
   # Stop before building anything when the checkout could not take the commit.
@@ -475,7 +495,7 @@ main() {
   fi
 
   log "Updating the checkout to $TARGET_COMMIT..."
-  write_file "$RELEASING" "$PREVIOUS_COMMIT"
+  write_file "$RELEASING" "$PREVIOUS_COMMIT" merging "$TARGET_COMMIT"
   MERGED=1
   # Do not create merge commits or discard production-specific working-tree changes.
   if ! git merge --ff-only "$TARGET_COMMIT"; then
@@ -500,13 +520,13 @@ main() {
   if ! wait_healthy 30 2; then
     release_failed "Application health checks failed."
   fi
-  # The release is live and healthy either way; a failed save must not make the next run deploy it again.
-  pm2 save 9>&- || log "pm2 save failed; run it by hand so the applications return after a reboot."
-  # In this order: were the run killed between the two, the next run would
-  # deploy this commit again rather than take a rolled-back checkout for it.
+  # The release is live and healthy from here on. The marker goes first: were
+  # the run killed now, the next run would deploy this commit again rather
+  # than roll a healthy release back, or take a rolled-back checkout for it.
   rm -f "$RELEASING"
+  pm2 save 9>&- || log "pm2 save failed; run it by hand so the applications return after a reboot."
   write_file "$STATE_DIR/deployed-commit" "$TARGET_COMMIT"
-  rm -f "$STATE_DIR/failed-commit" "$STATE_DIR/build-attempts"
+  rm -f "$STATE_DIR/failed-commit" "$STATE_DIR/build-attempts" "$STATE_DIR/interrupted-commit"
   log "Successfully deployed $TARGET_COMMIT."
 }
 

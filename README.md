@@ -130,7 +130,9 @@ When something goes wrong:
   This also happens when the remote cannot be reached.
 - **A run is killed in the middle of step 4** (reboot, out of memory): the
   next run first returns to the release that was being replaced, then deploys
-  again.
+  again. A release that is interrupted this way twice is not tried a third
+  time. The file `.deploy/releasing` marks such a half-done release; it is
+  ignored if the checkout was since moved elsewhere by hand.
 
 A commit the script has given up on is tried again with `--force`, or replaced
 by pushing a fix. `--force` always builds, backs up and restarts, and is also
