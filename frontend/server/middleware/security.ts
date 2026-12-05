@@ -1,16 +1,13 @@
 import { defineEventHandler, useRuntimeConfig } from 'nuxt/server'
+import { wwwRedirectLocation } from '../utils/wwwRedirect'
 
 export default defineEventHandler((event) => {
   const config = useRuntimeConfig()
   const siteUrl = String(config.public.siteUrl)
   // One canonical host: send www.<site host> to the site URL with a permanent redirect.
   if (!import.meta.dev && siteUrl.startsWith('https://')) {
-    const site = new URL(siteUrl)
-    const host = (event.req.headers.get('host') || '').toLowerCase()
-    if (host === `www.${site.host}`) {
-      const url = new URL(event.req.url)
-      return new Response(null, { status: 301, headers: { location: new URL(url.pathname + url.search, site).href } })
-    }
+    const location = wwwRedirectLocation(siteUrl, event.req.headers.get('host') || '', event.req.url)
+    if (location) return new Response(null, { status: 301, headers: { location } })
   }
   event.res.headers.set('x-content-type-options', 'nosniff')
   event.res.headers.set('x-frame-options', 'DENY')

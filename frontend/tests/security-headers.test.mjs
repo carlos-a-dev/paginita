@@ -96,3 +96,64 @@ test('CSP allows the Umami origin for scripts and events only when analytics is 
   assert.equal(on.split('stats.example.test').length - 1, 2)
   assert(!on.includes('/u/script.js'))
 })
+
+const redirectExports = {}
+runInNewContext(ts.transpileModule(readFileSync(new URL('../server/utils/wwwRedirect.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { exports: redirectExports, URL })
+
+// Runs the security middleware (production mode) for a request; returns its response or null.
+function runMiddleware(host, url, siteUrl = 'https://example.com') {
+  let handler
+  const exports = {}
+  const source = readFileSync(new URL('../server/middleware/security.ts', import.meta.url), 'utf8').replaceAll('import.meta.dev', 'false')
+  runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, {
+    exports, URL, Response, String,
+    require: (name) => {
+      if (name === '../utils/wwwRedirect') return redirectExports
+      if (name === 'nuxt/server') {
+        return {
+          defineEventHandler: (fn) => {
+            handler = fn
+          },
+          useRuntimeConfig: () => ({ public: { siteUrl }, security: {} }),
+        }
+      }
+      throw new Error(`unexpected import ${name}`)
+    },
+  })
+  const headers = new Headers()
+  const response = handler({ req: { url, headers: new Headers({ host }) }, res: { headers } })
+  return { response, headers }
+}
+
+test('www redirect keeps the path and query on the site', () => {
+  const { response } = runMiddleware('www.example.com', 'https://www.example.com/about?x=1')
+  assert.equal(response.status, 301)
+  assert.equal(response.headers.get('location'), 'https://example.com/about?x=1')
+  assert.equal(runMiddleware('WWW.Example.com', 'https://www.example.com/').response.headers.get('location'), 'https://example.com/')
+})
+
+test('www redirect never leaves the site for protocol-relative or backslash paths', () => {
+  for (const url of [
+    'https://www.example.com//evil.example/x?a=1',
+    'https://www.example.com/\\evil.example/x',
+    'https://www.example.com/\\/evil.example',
+    'https://www.example.com///evil.example',
+    'https://www.example.com//evil.example:8080/x?q',
+  ]) {
+    const location = runMiddleware('www.example.com', url).response.headers.get('location')
+    assert.equal(new URL(location).origin, 'https://example.com', `${url} -> ${location}`)
+  }
+  assert.equal(redirectExports.wwwRedirectLocation('https://example.com', 'www.example.com', 'https://www.example.com//evil.example/x'), 'https://example.com//evil.example/x')
+})
+
+test('other hosts are not redirected and get the security headers', () => {
+  for (const host of ['example.com', 'evil.example', 'www.evil.example', 'www.www.example.com', '']) {
+    const { response, headers } = runMiddleware(host, `https://${host || 'example.com'}//evil.example/x`)
+    assert.equal(response, undefined, host)
+    assert.equal(headers.get('x-frame-options'), 'DENY')
+    assert.equal(headers.get('strict-transport-security'), 'max-age=31536000')
+  }
+  assert.equal(redirectExports.wwwRedirectLocation('https://example.com', 'example.com', 'https://example.com/'), null)
+})

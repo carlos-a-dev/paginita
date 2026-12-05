@@ -1,5 +1,6 @@
 import { Data } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
+import { findBlacklistMatch } from '../../../../utils/contact-blacklist';
 import { deliverContactEmail } from '../../../../utils/contact-email';
 import { SUBMISSION_TIMEFRAME_MS } from '../../../../utils/contact-submission';
 
@@ -37,13 +38,11 @@ const lifecycles = {
       populate: ['blacklist']
     })) as Data.ContentType<'api::contact-setting.contact-setting'>;
 
-    (settings?.blacklist ?? []).forEach((rule) => {
-      const regex = new RegExp(rule.rule);
-      if (regex.test(data[rule.field])) {
-        strapi.log.warn(`Contact message blocked. Rule: ${rule.id} | Field: ${rule.field}.`);
-        throw new errors.ApplicationError('Something went wrong');
-      }
-    });
+    const rule = findBlacklistMatch(settings?.blacklist, data, strapi.log);
+    if (rule) {
+      strapi.log.warn(`Contact message blocked. Rule: ${rule.id} | Field: ${rule.field}.`);
+      throw new errors.ApplicationError('Something went wrong');
+    }
   },
   async afterCreate(event: { result: Data.ContentType<'api::contact-message.contact-message'> }) {
     await deliverContactEmail(strapi, event.result);
