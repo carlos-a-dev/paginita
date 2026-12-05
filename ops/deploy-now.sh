@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Triggers a production deployment on demand and follows it until it finishes.
-# Usage: PAGINITA_DEPLOY_REMOTE=user@host ops/deploy-now.sh [--force]
-#        (or set the target once: git config paginita.deployRemote user@host)
+# Usage: PAGINITA_DEPLOY_REMOTE=user@host PAGINITA_DEPLOY_PATH=/var/www/example.com \
+#          ops/deploy-now.sh [--force]
+#        (or set both once per checkout, kept in local git config:
+#          git config paginita.deployRemote user@host
+#          git config paginita.deployPath /var/www/example.com)
 #
 #   --force   rebuild and restart even if the current commit is already deployed
 #
@@ -13,22 +16,23 @@
 #
 # Environment:
 #   PAGINITA_DEPLOY_REMOTE  ssh target (default: git config paginita.deployRemote)
-#   PAGINITA_DEPLOY_PATH    checkout on the server (default /var/www/alvasori.net)
+#   PAGINITA_DEPLOY_PATH    checkout on the server (default: git config paginita.deployPath)
 set -euo pipefail
 
 REMOTE="${PAGINITA_DEPLOY_REMOTE:-$(git -C "$(dirname "$0")" config --get paginita.deployRemote || true)}"
-APP_PATH="${PAGINITA_DEPLOY_PATH:-/var/www/alvasori.net}"
+APP_PATH="${PAGINITA_DEPLOY_PATH:-$(git -C "$(dirname "$0")" config --get paginita.deployPath || true)}"
 
 ARGS=(--wait)
 for arg in "$@"; do
   case "$arg" in
     --force) ARGS+=(--force) ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) echo "Unknown argument: $arg" >&2; exit 1 ;;
   esac
 done
 
 [[ -n "$REMOTE" ]] || { echo "Set PAGINITA_DEPLOY_REMOTE or run: git config paginita.deployRemote user@host" >&2; exit 1; }
+[[ -n "$APP_PATH" ]] || { echo "Set PAGINITA_DEPLOY_PATH or run: git config paginita.deployPath /path/to/checkout/on/server" >&2; exit 1; }
 
 TRIGGER="on demand by $(id -un)@$(hostname -s)"
 

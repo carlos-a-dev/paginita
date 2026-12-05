@@ -5,7 +5,7 @@
 # Environment overrides:
 #   PAGINITA_BACKUP_REMOTE     ssh target, e.g. user@host (required)
 #   PAGINITA_BACKUP_REMOTE_DIR remote directory (default backups/paginita, relative to its home)
-#   PAGINITA_BACKUP_LOCAL_DIR  local directory (default ~/backups/alvasori-prod/paginita)
+#   PAGINITA_BACKUP_LOCAL_DIR  local directory (default ~/backups/paginita)
 #   PAGINITA_BACKUP_LOCAL_KEEP_DAYS  days to keep locally (default 30)
 #   PAGINITA_BACKUP_SSH_KEY    private key to use (optional). With a key restricted on
 #                              the server by `command="rrsync -ro <dir>"`, set
@@ -17,7 +17,7 @@ set -euo pipefail
 
 REMOTE="${PAGINITA_BACKUP_REMOTE:?Set PAGINITA_BACKUP_REMOTE (user@host)}"
 REMOTE_DIR="${PAGINITA_BACKUP_REMOTE_DIR:-backups/paginita}"
-LOCAL_DIR="${PAGINITA_BACKUP_LOCAL_DIR:-$HOME/backups/alvasori-prod/paginita}"
+LOCAL_DIR="${PAGINITA_BACKUP_LOCAL_DIR:-$HOME/backups/paginita}"
 KEEP_DAYS="${PAGINITA_BACKUP_LOCAL_KEEP_DAYS:-30}"
 [[ "$KEEP_DAYS" =~ ^[0-9]+$ ]] || { echo "Invalid PAGINITA_BACKUP_LOCAL_KEEP_DAYS" >&2; exit 1; }
 
