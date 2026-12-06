@@ -314,6 +314,7 @@ test('the form\'s timings stay inside what the CMS accepts', () => {
 
 test('the contact form posts only the token the keeper hands out', () => {
   const source = readFileSync(new URL('../components/F/ContactForm.vue', import.meta.url), 'utf8')
-  assert.match(source, /const token = await formToken\.forSubmit\(\)\s+await useStrapi\(\)\.create\('contact-messages'/)
+  assert.match(source, /const token = await formToken\.forSubmit\(\)\s+const answer = await useStrapiClient\(\)\('\/contact-messages'/)
+  assert.match(source, /formToken: token \?\? undefined/)
   assert.equal(source.match(/\/api\/contact-token/g).length, 1, 'the token is fetched in one place')
 })
