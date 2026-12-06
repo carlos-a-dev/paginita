@@ -34,5 +34,37 @@ export default ({ env }) => ({
           }
   },
   'email-designer-v5': { enabled: true },
-  seo: { enabled: true }
+  seo: { enabled: true },
+  // Uploaded files (images, the logo) are served with a cache lifetime, so browsers keep
+  // them instead of asking again on every page. The site's resized images take the same
+  // lifetime, because the resizer copies it.
+  upload: {
+    config: {
+      providerOptions: {
+        // Options of the upload plugin's file server (koa-static): maxage is in milliseconds.
+        localServer: { maxage: uploadsMaxAgeSeconds(env('UPLOADS_CACHE_MAX_AGE')) * 1000 }
+      }
+    }
+  }
 });
+
+// How long a browser may keep an uploaded file before it asks the CMS for it again, from
+// the env value UPLOADS_CACHE_MAX_AGE in seconds. Unset or blank is one day, 0 means
+// "always ask again" (the upload plugin's own default), and a year is the most.
+// The price of a lifetime: "Replace media" in the Media Library keeps the file's address,
+// so a visitor who already has the old file keeps seeing it until the lifetime is over.
+// A day keeps that short while covering a visit and the next one.
+// A value that is not a whole number is reported and ignored: a typing mistake in an
+// optional setting must not keep the CMS, and with it the site, from starting.
+function uploadsMaxAgeSeconds(value?: string | number | null): number {
+  const oneDay = 24 * 60 * 60;
+  const text = String(value ?? '').trim();
+  if (text === '') return oneDay;
+  if (!/^\d{1,9}$/.test(text)) {
+    console.warn(
+      `UPLOADS_CACHE_MAX_AGE must be a whole number of seconds (0 or more), not ${JSON.stringify(text)}: using ${oneDay} (one day).`
+    );
+    return oneDay;
+  }
+  return Math.min(Number(text), 365 * oneDay);
+}

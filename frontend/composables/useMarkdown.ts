@@ -1,6 +1,6 @@
 import markdownit from 'markdown-it'
 import markdownItAttrs from 'markdown-it-attrs'
-import markdownItHighlightjs from 'markdown-it-highlightjs'
+import markdownItHighlightjs from 'markdown-it-highlightjs/core'
 import { useResponsiveImage } from '~/composables/useResponsiveImage'
 import { sanitizeCmsHtml } from '~/utils/sanitizeCmsHtml'
 
@@ -9,10 +9,18 @@ export const useMarkdown = () => {
 
   md.use(markdownItAttrs, { allowedAttributes: ['class', 'id'] })
 
-  // Highlightjs. Its published types lag markdown-it 14.3's stricter plugin
+  // Syntax colours for code. The plugin's "core" entry does not bring
+  // highlight.js with it: the app's code highlighter stands in and fetches it
+  // only when code is rendered (utils/codeHighlighter.ts). The first three
+  // options are what the plugin's full entry turns on by itself.
+  // The plugin's published types lag markdown-it 14.3's stricter plugin
   // signature (the runtime contract is unchanged), so cast to the plugin type.
   md.use(markdownItHighlightjs as unknown as Parameters<typeof md.use>[0], {
+    auto: true,
+    code: true,
+    ignoreIllegals: true,
     inline: true,
+    hljs: useCodeHighlighter().hljs,
   })
 
   // Customize some renders

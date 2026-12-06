@@ -37,6 +37,9 @@ Strapi creates the tables when it starts; no migration file is needed.
   `<app-highlights>` (icon facts, link cards, big-number facts), `.card-grid`,
   `.site-btn site-btn-primary`. Styles live in `assets/styles/main.scss`.
 - Markdown fields: render with `useCmsHtml()` (sanitized) and `v-html`.
+  Do it inside a `computed` and without `v-once`: code in the text is coloured
+  by a library that may arrive after the first render
+  ([page weight](page-weight.md)).
 - Headings: the page has one H1 (hero or markdown `# `); blocks use H2 for
   their title and H3 below it.
 - Add the block to `composables/usePage.ts` under `populate.body.on`
