@@ -36,6 +36,8 @@ Both services will output their logs prefixed with `[BACKEND]` and `[FRONTEND]` 
   site: see [`tools/qa/README.md`](tools/qa/README.md).
 - How-tos: [adding a page block](docs/content-blocks.md),
   [changing CMS content with a script](docs/content-migrations.md).
+- Security: [plugin admin routes need a login](docs/admin-plugin-routes.md)
+  (read it before enabling a Strapi plugin or upgrading the email designer).
 
 ## Deployment (`deploy.sh`)
 
