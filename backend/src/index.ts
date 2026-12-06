@@ -1,5 +1,6 @@
 import type { Core } from '@strapi/strapi';
 import { registerContactDeliveryRoute } from './utils/contact-delivery-route';
+import { registerPublishedOnly } from './utils/published-only';
 
 export default {
   /**
@@ -10,6 +11,7 @@ export default {
    */
   register({ strapi }: { strapi: Core.Strapi }) {
     registerContactDeliveryRoute(strapi);
+    registerPublishedOnly(strapi);
   },
 
   /**
