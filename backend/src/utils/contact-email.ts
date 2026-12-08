@@ -1,4 +1,61 @@
+import { createRequire } from 'node:module';
 import type { Core, Data } from '@strapi/strapi';
+
+const EMAIL_DESIGNER = 'strapi-plugin-email-designer-v5';
+
+type Mustache = {
+  render(
+    template: string,
+    view: unknown,
+    partials?: unknown,
+    config?: { escape?: (value: unknown) => string }
+  ): string;
+};
+
+/**
+ * Loads one of the email designer plugin's own libraries (mustache,
+ * decode-html), so the subject is rendered by the same code, and the same
+ * version, that renders the plugin's templates.
+ */
+function designerLibrary<T>(name: string): T {
+  return createRequire(require.resolve(`${EMAIL_DESIGNER}/package.json`))(name) as T;
+}
+
+// What Mustache's `{{value}}` turns each character into (mustache 4.x escapeHtml).
+const MUSTACHE_ESCAPES: Record<string, string> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&#x2F;': '/',
+  '&#x60;': '`',
+  '&#x3D;': '='
+};
+
+/**
+ * Undoes Mustache's HTML escaping, for parts that are not HTML. The email
+ * designer escapes every `{{value}}` for HTML, also in the plain-text part,
+ * where an apostrophe in a visitor's message would show as `&#39;`. One pass,
+ * so a visitor's own literal `&amp;` (escaped to `&amp;amp;`) comes back intact.
+ */
+export function unescapeMustache(text: string): string {
+  return text.replace(/&(?:amp|lt|gt|quot|#39|#x2F|#x60|#x3D);/g, (entity) => MUSTACHE_ESCAPES[entity]);
+}
+
+/**
+ * Renders the template's subject the way the email designer does, except that
+ * the values are inserted as they are: a subject is plain text, not HTML.
+ * Line breaks and runs of spaces become one space.
+ */
+export function renderSubject(template: string | null | undefined, data: Record<string, unknown>): string {
+  const source = (template ?? '').replace(/<%/g, '{{').replace(/%>/g, '}}');
+  if (!source) return 'No Subject';
+  const decode = designerLibrary<(text: string) => string>('decode-html');
+  const mustache = designerLibrary<Mustache>('mustache');
+  const subject = mustache.render(decode(source), data, {}, { escape: (value) => String(value) });
+  return subject.replace(/\s+/g, ' ').trim() || 'No Subject';
+}
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
@@ -43,24 +100,38 @@ export async function sendContactEmail(
   if (requireEnabled && !settings?.sendContactMessages) return false;
   if (!settings?.to?.length) throw new Error('Contact email has no configured recipients');
   if (!settings.emailTemplateId) throw new Error('Contact email has no configured template');
-  const template = await strapi.db
+  const template = (await strapi.db
     .query('plugin::email-designer-v5.email-designer-template')
-    .findOne({ where: { templateReferenceId: settings.emailTemplateId }, select: ['id'] });
+    .findOne({
+      where: { templateReferenceId: settings.emailTemplateId },
+      select: ['id', 'subject']
+    })) as { id: number; subject?: string | null } | null;
   if (!template) throw new Error('The configured contact email template does not exist');
 
-  await strapi
+  const data = { name: result.name, email: result.email, phone: result.phone, message: result.message };
+  // The plugin renders the HTML and plain-text parts from the template; its
+  // sendTemplatedEmail would also HTML-escape the values in the subject and
+  // the plain text, so those two are finished here and the email is sent
+  // through Strapi's email service, as the plugin does.
+  const { composedHtml, composedText } = (await strapi
     .plugin('email-designer-v5')
     .service('email')
-    .sendTemplatedEmail(
-      {
-        to: settings.to.map((recipient) => recipient.email),
-        cc: settings.cc?.map((recipient) => recipient.email) ?? [],
-        bcc: settings.bcc?.map((recipient) => recipient.email) ?? [],
-        replyTo: result.email
-      },
-      { templateReferenceId: settings.emailTemplateId },
-      { name: result.name, email: result.email, phone: result.phone, message: result.message }
-    );
+    .compose({ templateReferenceId: settings.emailTemplateId, data })) as {
+    composedHtml?: string;
+    composedText?: string;
+  };
+  await strapi
+    .plugin('email')
+    .service('email')
+    .send({
+      to: settings.to.map((recipient) => recipient.email),
+      cc: settings.cc?.map((recipient) => recipient.email) ?? [],
+      bcc: settings.bcc?.map((recipient) => recipient.email) ?? [],
+      replyTo: result.email,
+      subject: renderSubject(template.subject, data),
+      ...(composedHtml ? { html: composedHtml } : {}),
+      ...(composedText ? { text: unescapeMustache(composedText) } : {})
+    });
   await strapi.db.query('api::contact-message.contact-message').update({
     where: { id: result.id },
     data: { sent: true }

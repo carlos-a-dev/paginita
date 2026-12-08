@@ -7,8 +7,8 @@ const ts = require('typescript');
 const exportsObject = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/utils/contact-email.ts'), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
-}).outputText, { exports: exportsObject });
-const { deliverContactEmail, deliverContactEmailNow, deliveryError } = exportsObject;
+}).outputText, { exports: exportsObject, require });
+const { deliverContactEmail, deliverContactEmailNow, deliveryError, renderSubject, sendContactEmail, unescapeMustache } = exportsObject;
 
 function harness({ reject = false, template = true, enabled = true } = {}) {
   const sends = [], updates = [], errors = [], queries = [];
@@ -17,19 +17,29 @@ function harness({ reject = false, template = true, enabled = true } = {}) {
       findOne: async options => {
         queries.push([uid, options]);
         if (uid.includes('contact-setting')) return { sendContactMessages: enabled, emailTemplateId: 2, to: [{ email: 'owner@example.com' }], cc: [], bcc: [{ email: 'archive@example.com' }] };
-        return template ? { id: 2 } : null;
+        return template ? { id: 2, subject: 'New message from {{name}}' } : null;
       },
       update: async options => updates.push(options)
     }) },
-    plugin: () => ({ service: () => ({ sendTemplatedEmail: async (...args) => {
-      sends.push(args);
-      if (reject) throw { code: 401, message: 'Unauthorized', response: { body: { errors: [{ message: 'Maximum credits exceeded' }] } } };
-      // The SendGrid provider resolves undefined on successful acceptance.
-      return undefined;
-    } }) }),
+    plugin: name => ({ service: () => (name === 'email' ? {
+      send: async (...args) => {
+        sends.push(args);
+        if (reject) throw { code: 401, message: 'Unauthorized', response: { body: { errors: [{ message: 'Maximum credits exceeded' }] } } };
+        // The SendGrid provider resolves undefined on successful acceptance.
+        return undefined;
+      }
+    } : {
+      // The email designer's compose: the template rendered with Mustache, values HTML-escaped in both parts.
+      compose: async ({ templateReferenceId, data }) => {
+        composes.push({ templateReferenceId, data });
+        const escaped = String(data.message).replace(/&/g, '&amp;').replace(/'/g, '&#39;');
+        return { composedHtml: `<p>${escaped}</p>`, composedText: escaped };
+      }
+    }) }),
     log: { error: (...args) => errors.push(args) }
   };
-  return { strapi, sends, updates, errors, queries };
+  const composes = [];
+  return { strapi, sends, updates, errors, queries, composes };
 }
 const message = { id: 25, name: 'Visitor', email: 'visitor@example.com', phone: '', message: 'An enquiry with sufficient content.' };
 
@@ -80,11 +90,11 @@ function saving(h, { hold = false, broken = false } = {}) {
     await run({ onCommit: callback => callbacks.push(callback) });
   };
   if (hold) {
-    const send = h.strapi.plugin().service().sendTemplatedEmail;
-    h.strapi.plugin = () => ({ service: () => ({ sendTemplatedEmail: async (...args) => {
+    const plugin = h.strapi.plugin;
+    h.strapi.plugin = name => (name === 'email' ? { service: () => ({ send: async (...args) => {
       await held;
-      return send(...args);
-    } }) });
+      return plugin('email').service('email').send(...args);
+    } }) } : plugin(name));
   }
   return {
     commit: () => callbacks.splice(0).forEach(callback => callback()),
@@ -180,4 +190,77 @@ test('saving a contact message queues its email instead of waiting for it', asyn
   await settle();
   assert.equal(h.sends.length, 1);
   assert.equal(h.updates[0].data.sent, true);
+});
+
+// Example data only: punctuation that HTML escaping turns into entities.
+const tricky = {
+  id: 26,
+  name: "Pat O'Brien & Sons",
+  email: 'pat@example.com',
+  phone: '+1 555 0100',
+  message: 'Is 2 < 3? Prices "from" $10/hour, a=b & `code`.'
+};
+
+test('Mustache escaping is undone exactly, in one pass', () => {
+  assert.equal(unescapeMustache('&amp; &lt; &gt; &quot; &#39; &#x2F; &#x60; &#x3D;'), '& < > " \' / ` =');
+  // A visitor who typed "&amp;" gets "&amp;" back, not "&".
+  assert.equal(unescapeMustache('Tom &amp;amp; Jerry'), 'Tom &amp; Jerry');
+  // Anything Mustache does not produce is left alone.
+  assert.equal(unescapeMustache('&nbsp; &copy; &#40; & ;'), '&nbsp; &copy; &#40; & ;');
+});
+
+test('the subject shows the values as typed', () => {
+  assert.equal(renderSubject('New message from {{name}}', tricky), "New message from Pat O'Brien & Sons");
+  assert.equal(renderSubject('{{{name}}} / {{ name }}', tricky), "Pat O'Brien & Sons / Pat O'Brien & Sons");
+  // The plugin's <% %> spelling and its entity decoding of the template still work.
+  assert.equal(renderSubject('Q&amp;A: <%name%>', tricky), "Q&A: Pat O'Brien & Sons");
+  // A value is not a template: braces in it are kept as text.
+  assert.equal(renderSubject('From {{name}}', { name: '{{email}}', email: 'x@example.com' }), 'From {{email}}');
+  // A subject is one line.
+  assert.equal(renderSubject('From {{name}}', { name: 'Alex\r\nBcc: someone@example.com' }), 'From Alex Bcc: someone@example.com');
+  assert.equal(renderSubject('', tricky), 'No Subject');
+  assert.equal(renderSubject(null, tricky), 'No Subject');
+});
+
+test('the notification has a plain subject and text and an escaped HTML part', async () => {
+  const h = harness();
+  assert.equal(await sendContactEmail(h.strapi, tricky), true);
+  // (JSON: the object comes from the vm context, with its own Object prototype.)
+  assert.deepEqual(JSON.parse(JSON.stringify(h.composes[0])), {
+    templateReferenceId: 2,
+    data: { name: tricky.name, email: tricky.email, phone: tricky.phone, message: tricky.message }
+  });
+  const [sent] = h.sends[0];
+  assert.equal(sent.subject, "New message from Pat O'Brien & Sons");
+  assert.equal(sent.text, tricky.message);
+  assert.equal(sent.html, '<p>Is 2 < 3? Prices "from" $10/hour, a=b &amp; `code`.</p>');
+  assert.deepEqual(sent.to, ['owner@example.com']);
+  assert.equal(sent.replyTo, 'pat@example.com');
+  assert.equal(h.updates[0].data.sent, true);
+});
+
+test('with the real email designer: entities only in the HTML part', async () => {
+  const designer = require('strapi-plugin-email-designer-v5/strapi-server');
+  const row = {
+    id: 2,
+    templateReferenceId: 2,
+    subject: 'New message from {{name}}',
+    bodyHtml: '<p>From: {{name}} ({{email}}, {{phone}})</p><p>{{message}}</p>',
+    bodyText: ''
+  };
+  const h = harness();
+  const fakeDb = h.strapi.db.query;
+  h.strapi.db.query = uid => (uid.includes('email-designer') ? { findOne: async () => row } : fakeDb(uid));
+  const send = h.strapi.plugin('email');
+  h.strapi.plugin = name => (name === 'email' ? send : { service: () => designer.services.email({ strapi: h.strapi }) });
+
+  await sendContactEmail(h.strapi, tricky);
+  const [sent] = h.sends[0];
+  assert.equal(sent.subject, "New message from Pat O'Brien & Sons");
+  assert(sent.text.includes("From: Pat O'Brien & Sons (pat@example.com, +1 555 0100)"), sent.text);
+  assert(sent.text.includes(tricky.message), sent.text);
+  assert(!/&(amp|lt|gt|quot|#39|#x2F|#x60|#x3D);/.test(sent.text), sent.text);
+  assert(sent.html.includes('Pat O&#39;Brien &amp; Sons'), sent.html);
+  assert(sent.html.includes('Is 2 &lt; 3? Prices &quot;from&quot; $10&#x2F;hour, a&#x3D;b &amp; &#x60;code&#x60;.'), sent.html);
+  assert(!sent.html.includes(tricky.message));
 });
