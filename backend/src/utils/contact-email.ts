@@ -68,8 +68,12 @@ export async function sendContactEmail(
   return true;
 }
 
-/** Contact form: send if enabled; never fail the visitor's submission over email. */
-export async function deliverContactEmail(
+/**
+ * Sends the notification for a saved contact message, if enabled. Never
+ * throws: a failure leaves the message saved with `sent` false and is logged,
+ * and the admin's "Send email" action can send it later.
+ */
+export async function deliverContactEmailNow(
   strapi: Core.Strapi,
   result: Data.ContentType<'api::contact-message.contact-message'>
 ): Promise<void> {
@@ -77,7 +81,41 @@ export async function deliverContactEmail(
     await sendContactEmail(strapi, result);
   } catch (error) {
     // Preserve the saved enquiry. Log the actionable provider reason without its payload/PII.
-    strapi.log.error('Contact email delivery failed', {
+    try {
+      strapi.log.error('Contact email delivery failed', {
+        messageId: result.id,
+        ...deliveryError(error)
+      });
+    } catch {
+      // Nobody waits for this promise: it must not reject.
+    }
+  }
+}
+
+/**
+ * Contact form (the content type's `afterCreate`): starts the notification
+ * once the message is committed and returns without waiting for it, so a slow
+ * or unreachable mail server cannot delay or fail the visitor's submission.
+ *
+ * It also must not run inside the transaction that saves the message, as an
+ * awaited send in `afterCreate` does: that keeps the transaction, and with
+ * SQLite the only database connection, busy for as long as the mail server
+ * takes. `onCommit` is how Strapi runs its own after-save work. If the save
+ * is rolled back, nothing is sent.
+ */
+export async function deliverContactEmail(
+  strapi: Core.Strapi,
+  result: Data.ContentType<'api::contact-message.contact-message'>
+): Promise<void> {
+  try {
+    await strapi.db.transaction(({ onCommit }) => {
+      onCommit(() => {
+        void deliverContactEmailNow(strapi, result);
+      });
+    });
+  } catch (error) {
+    // Never fail the visitor's submission over its notification.
+    strapi.log.error('Contact email could not be queued', {
       messageId: result.id,
       ...deliveryError(error)
     });
