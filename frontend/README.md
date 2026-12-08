@@ -34,20 +34,37 @@ Strapi `slug`. Use one path segment when creating navigation links.
 | `/privacy-policy` | Loads the page with slug `privacy-policy`. |
 | `/about/team` | Returns HTTP 404 before querying the CMS. |
 | `/about%2Fteam` | Returns HTTP 404 when the route parameter contains a decoded slash. |
+| `/about/`, `/about/?utm_source=mail` | HTTP 301 to `/about` (query string kept). |
+| `/index` | HTTP 301 to `/`: `index` is the home page's slug, not a second home page. |
 
 Single-segment URLs whose slug does not match a CMS page also return HTTP 404.
 Nested paths never fall back to their first or last segment, even if the parent
 page has already been loaded and cached. This applies to CMS pages handled by
 the catch-all route; explicit Nuxt routes such as `/demo` use their own page.
 
+Every page has one address, without a trailing slash. The global route
+middleware `middleware/canonicalPath.global.ts` (rule in
+`utils/canonicalPath.ts`) redirects the other spellings before the page's own
+middleware runs, so nothing is fetched from the CMS for the old address: with
+HTTP 301 on the server, and inside the browser when a link within the site is
+followed (one history entry, so the Back button returns to the page before).
+The redirect keeps the query string (the router may write it differently, `+`
+for `%20`: same values) and the fragment. When the page it would lead to does
+not exist, the answer is a plain 404 instead of a redirect to one. Addresses
+that a browser could read as another site (`//host/`, a backslash, an empty
+segment in the middle) are never redirected. Routes answered by the server
+itself, such as `/sitemap.xml`, are not affected.
+
 Run the routing regression tests from the repository root:
 
 ```bash
-node frontend/tests/page-routing.test.mjs
+node --test frontend/tests/page-routing.test.mjs frontend/tests/canonical-path.test.mjs
 ```
 
 The tests cover the homepage, complete single-segment slugs, nested paths,
-decoded slashes, and rejection of nested paths after a parent page is cached.
+decoded slashes, rejection of nested paths after a parent page is cached, and
+the redirects above (also with the real router, and that no redirect can
+leave the site).
 
 ## Development
 

@@ -46,6 +46,9 @@ test('nested and decoded-slash URLs return fatal 404 before CMS lookup', async (
     { params: { slug: 'about/team' }, path: '/about/team' },
     { params: { slug: ['about/team'] }, path: '/about%2Fteam' },
     { params: {}, path: '/about/team/' },
+    // What the router really produces for `/about/`. It only gets here if the
+    // redirect in middleware/canonicalPath.global.ts is missing: 404, not a second copy.
+    { params: { slug: ['about', ''] }, path: '/about/' },
   ]) {
     assert.throws(() => page.fetchRoutePage(route), error => error.statusCode === 404 && error.fatal === true)
   }
