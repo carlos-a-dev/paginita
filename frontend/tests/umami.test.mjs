@@ -210,7 +210,8 @@ test('the contact form reports only that a message was sent, after the CMS accep
   const source = readFileSync(new URL('../components/F/ContactForm.vue', import.meta.url), 'utf8')
   const calls = source.match(/trackUmamiEvent\([^)]*\)/g)
   assert.deepEqual(calls, ['trackUmamiEvent(\'contact-form-sent\')'])
-  const create = source.indexOf('await useStrapi().create(\'contact-messages\'')
-  assert(create > 0 && source.indexOf('trackUmamiEvent(') > create)
-  assert(source.indexOf('trackUmamiEvent(') < source.indexOf('catch (error)'))
+  // Only inside the branch for a send the CMS confirmed (tests/contact-form-feedback.test.mjs
+  // runs the form and checks that no failed send is counted).
+  assert.match(source, /if \(result\.kind === 'success'\) \{\s+\/\/[^\n]*\n\s+trackUmamiEvent\('contact-form-sent'\)/)
+  assert.match(source, /if \(!isContactAccepted\(answer\)\) throw answer\s+return CONTACT_SENT/)
 })

@@ -1082,6 +1082,47 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
 .contact-submit .q-btn__content {
   gap: 8px;
 }
+// The answer to a send, under the button. The icon and the wording tell the
+// two kinds apart; the colours only support them.
+.contact-feedback {
+  // How far the answer must stay from the top and bottom of the screen: the
+  // form reads these to scroll it clear of the header that stays at the top.
+  scroll-margin: 96px 0 16px;
+}
+.contact-feedback-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--site-border-strong);
+  border-radius: 12px;
+  color: var(--site-ink);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.contact-feedback-message .q-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  font-size: 22px;
+}
+.contact-feedback-success {
+  background: var(--site-tint);
+  border-color: var(--q-primary);
+}
+.contact-feedback-error {
+  background: var(--site-tint-red);
+  border-color: var(--site-accent);
+}
+.contact-feedback-message a {
+  color: var(--site-link);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+// The page's focus ring (logo blue) is too faint on the two tints.
+.contact-feedback-message a:focus-visible {
+  outline-color: var(--site-link);
+}
 
 // --- Footer ---
 .site-footer {
@@ -1190,6 +1231,10 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   }
   .site-footer-inner {
     padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  }
+  // ... and of the floating navigation, which covers the bottom of the screen.
+  .contact-feedback {
+    scroll-margin-bottom: calc(104px + env(safe-area-inset-bottom));
   }
   .stories-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -104,8 +104,42 @@
               class="full-width contact-submit"
               unelevated
               :loading="submitting"
-              :disable="submitting"
             />
+          </div>
+          <!-- Both regions are always in the page, so screen readers announce what appears in them. -->
+          <div
+            ref="feedbackRegion"
+            class="contact-feedback"
+          >
+            <div role="status">
+              <p
+                v-if="feedback?.kind === 'success'"
+                class="contact-feedback-message contact-feedback-success"
+              >
+                <q-icon
+                  name="check_circle"
+                  aria-hidden="true"
+                />
+                <span>{{ feedback.text }}</span>
+              </p>
+            </div>
+            <div role="alert">
+              <p
+                v-if="feedback?.kind === 'error'"
+                class="contact-feedback-message contact-feedback-error"
+              >
+                <q-icon
+                  name="error"
+                  aria-hidden="true"
+                />
+                <span>
+                  {{ feedback.text }}
+                  <template v-if="feedback.offerEmail && contactEmail">
+                    You can also email us at <a :href="`mailto:${contactEmail}`">{{ contactEmail }}</a>.
+                  </template>
+                </span>
+              </p>
+            </div>
           </div>
         </q-form>
       </div>
@@ -115,7 +149,6 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useQuasar } from 'quasar'
 
 import type { Highlight, Tone } from '~/types/strapi/blocks'
 import { contactFormRules } from '~/utils/contactFormRules'
@@ -134,7 +167,6 @@ const props = defineProps<{
 const render = useCmsHtml()
 const header = computed(() => render(props.data?.header))
 
-const $q = useQuasar()
 const privacyPolicyPath = usePrivacyPolicy()
 const contactForm = ref()
 const formData = ref({
@@ -162,7 +194,36 @@ onMounted(() => {
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshFormToken))
 const submitting = ref(false)
 
+// What happened to the last send, shown under the button until the next one
+// (utils/contactFormFeedback.ts). It stays on screen: a notice that fades after
+// a few seconds is easy to miss, and then nobody knows whether the message went.
+const feedback = ref<ContactFeedback | null>(null)
+const feedbackRegion = ref<HTMLElement | null>(null)
+const { globalSettings } = useGlobalSettings()
+const contactEmail = computed(() => contactEmailAddress(globalSettings.value?.organization?.email))
+
+async function showFeedback(result: ContactFeedback) {
+  feedback.value = result
+  await nextTick()
+  // The button can sit at the very bottom of the screen, or the visitor has
+  // scrolled on while waiting: bring the answer into view, clear of the header
+  // and the floating navigation (the scroll margins of `.contact-feedback`).
+  const region = feedbackRegion.value
+  if (!region) return
+  const margins = getComputedStyle(region)
+  const block = answerScrollBlock(
+    region.getBoundingClientRect(),
+    { top: parseFloat(margins.scrollMarginTop) || 0, bottom: parseFloat(margins.scrollMarginBottom) || 0 },
+    window.innerHeight,
+  )
+  if (!block) return
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  region.scrollIntoView({ block, behavior: calm ? 'auto' : 'smooth' })
+}
+
 async function submitForm() {
+  // The button is busy while sending but not disabled: a disabled button drops
+  // the keyboard focus, and the visitor would be back at the top of the page.
   if (submitting.value) return
   submitting.value = true
   try {
@@ -172,41 +233,42 @@ async function submitForm() {
 
     if (lastName.value) return
 
-    const token = await formToken.forSubmit()
-    await useStrapi().create('contact-messages', { ...formData.value, lastName: lastName.value, formToken: token ?? undefined })
-    // Analytics (when configured): only that a message was sent, never its content.
-    trackUmamiEvent('contact-form-sent')
-
-    $q.notify({
-      type: 'positive',
-      message: 'Your message has been received. Thank you for getting in touch!',
-      position: 'top-right',
-    })
-
-    contactForm.value?.reset()
-  }
-  catch (error) {
-    if (error instanceof Error) {
-      $q.notify({
-        type: 'negative',
-        message: `${error.name}: ${error.message}`,
-        position: 'top-right',
-      })
-    }
-    else if (typeof error === 'object' && error !== null && 'error' in error && typeof error.error === 'object' && error.error !== null && 'name' in error.error && 'message' in error.error) {
-      $q.notify({
-        type: 'negative',
-        message: `${error.error.name}: ${error.error.message}`,
-        position: 'top-right',
-      })
-    }
-    else {
-    // Handle cases where the thrown value is not an Error
-      console.error('An unexpected error occurred:', error, typeof error)
+    // Only now: a second press on the form a sent message left empty must not
+    // take the confirmation away and leave nothing but "Name is required".
+    feedback.value = null
+    const result = await sendMessage()
+    // The answer first: whatever happens while tidying up, the visitor has it.
+    await showFeedback(result)
+    if (result.kind === 'success') {
+      // Analytics (when configured): only that a message was sent, never its content.
+      trackUmamiEvent('contact-form-sent')
+      contactForm.value?.reset()
     }
   }
   finally {
     submitting.value = false
+  }
+}
+
+// Posts the message and resolves with what to tell the visitor. It never
+// rejects, and nothing that follows a confirmed send runs inside its `try`: a
+// slip while clearing the form must not turn "received" into "may not have
+// been sent".
+async function sendMessage(): Promise<ContactFeedback> {
+  try {
+    const token = await formToken.forSubmit()
+    const answer = await useStrapiClient()('/contact-messages', {
+      method: 'POST',
+      body: { data: { ...formData.value, lastName: lastName.value, formToken: token ?? undefined } },
+      timeout: CONTACT_SEND_TIMEOUT_MS,
+    })
+    if (!isContactAccepted(answer)) throw answer
+    return CONTACT_SENT
+  }
+  catch (error) {
+    // The visitor's text stays in the form, so they can send it again.
+    console.error('Contact form: the message was not sent.', error)
+    return contactSendFailure(error, { online: navigator.onLine })
   }
 }
 
