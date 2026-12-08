@@ -12,9 +12,15 @@ The Google Fonts stylesheet uses a normal stylesheet link because inline
 permits those while script execution remains restricted.
 
 Responses also carry framing protection, MIME sniffing protection, a referrer
-policy, and restrictions on camera, microphone, and geolocation. HSTS is enabled
-for production when `NUXT_PUBLIC_SITE_URL` starts with `https://`. It does not
-include subdomains or preload; those require a separate hosting decision.
+policy, and restrictions on camera, microphone, and geolocation. HSTS
+(`max-age=31536000`, one year) is enabled for production when
+`NUXT_PUBLIC_SITE_URL` starts with `https://`. By default it does not include
+subdomains. `NUXT_SECURITY_HSTS_INCLUDE_SUBDOMAINS=true` adds
+`includeSubDomains`; set it only when every subdomain of the site serves HTTPS,
+because browsers that have seen the header refuse plain HTTP to all of them for
+a year. Only the exact value `true` turns it on. It is read when the frontend is
+built, so changing it needs a rebuild and deploy, not just a restart. The header
+never includes `preload`; that requires a separate hosting decision.
 
 Nginx must preserve the application headers. Its independently served static
 assets should also carry `X-Content-Type-Options: nosniff`. If streaming rendering
@@ -44,3 +50,38 @@ name instead of breaking every page at runtime.
 These settings are installation-wide. Run separate backend/frontend instances
 for different sites; this configuration does not introduce tenant isolation
 within a shared database or process.
+
+## Strapi admin panel CSP
+
+The backend has its own policy, set by `strapi::security` in
+`backend/config/middlewares.ts`. It sets `script-src` and `frame-src` to
+`'self'` and `editor.unlayer.com` (the email template editor), plus any hosts in
+the optional backend variable `CSP_EXTRA_HOSTS`. The other directives are
+Strapi's defaults. The same header is sent on the backend's API responses.
+Outside production mode (`NODE_ENV` unset or `development`), Strapi also adds
+`'unsafe-inline'` to the admin panel's `script-src`.
+
+`CSP_EXTRA_HOSTS` is a comma-separated list of host sources, added to both
+directives. It typically holds the CMS's own public host:
+
+```bash
+# backend/.env
+CSP_EXTRA_HOSTS=cms.example.com
+```
+
+Separate several with commas, e.g. `cms.example.com,https://assets.example.com`.
+A scheme, a leading `*.` wildcard, a port and a path are allowed. Unset or empty
+adds nothing. List only hosts, not CSP keywords: `'self'` is already included.
+
+An entry that is not a single host source (for example one containing spaces or a
+semicolon, a bare `*`, or `data:`) stops Strapi at startup, and `pnpm build`
+too, with `CSP_EXTRA_HOSTS has an invalid host source` and the entry. This
+checks syntax only, so a misspelled host name is accepted.
+
+Strapi reads the value from `backend/.env` at startup: restart the backend to
+apply a change; no rebuild is needed. Then check the `Content-Security-Policy`
+header on `/admin` and the browser console.
+
+The backend also sends its own HSTS header, with `includeSubDomains` (Strapi's
+default), which covers subdomains of the CMS host. The `NUXT_` settings above do
+not affect it.
