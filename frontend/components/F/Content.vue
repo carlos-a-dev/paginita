@@ -1,8 +1,5 @@
 <template>
-  <q-card
-    v-once
-    class="content-card"
-  >
+  <q-card class="content-card">
     <q-card-section>
       <!-- eslint-disable vue/no-v-html -->
       <div

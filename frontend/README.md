@@ -116,6 +116,13 @@ HTML with `Cache-Control: private, no-cache` (so updated metadata shows after a
 deploy) while hashed `/_nuxt/` assets stay cached for a year. It was written
 against one server's configuration; adapt it to yours.
 
+## Page weight
+
+highlight.js is downloaded only by pages that show code, the logo is sent
+resized, and uploaded files are cached by browsers. How it works, the
+`UPLOADS_CACHE_MAX_AGE` setting and what to keep in mind when changing it:
+[`docs/page-weight.md`](../docs/page-weight.md).
+
 ## Analytics (optional Umami)
 
 The site can report visits to a self-hosted [Umami](https://umami.is) instance.
