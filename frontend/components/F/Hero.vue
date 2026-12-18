@@ -36,10 +36,6 @@
             class="site-btn site-btn-primary"
           >
             {{ data.callToAction }}
-            <q-icon
-              name="arrow_forward"
-              aria-hidden="true"
-            />
           </NuxtLink>
           <NuxtLink
             v-if="hasSecondary"

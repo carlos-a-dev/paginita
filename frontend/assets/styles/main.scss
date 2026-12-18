@@ -20,6 +20,9 @@
   --site-band: #0e1f33;
   --site-band-muted: #c3cfdc;
   --site-band-accent: #7fd3f5;
+  // Two radii only: small controls and inputs, large surfaces (cards, media).
+  --radius-control: 10px;
+  --radius-surface: 20px;
 }
 
 body.body--dark {
@@ -101,13 +104,13 @@ body {
   align-items: center;
   gap: 4px;
   padding: 5px;
-  border-radius: 16px;
+  border-radius: var(--radius-surface);
   color: var(--site-muted);
 }
 
 .site-navigation > .q-btn {
   min-height: 44px;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   padding: 0 14px;
   font-size: 15.5px;
   font-weight: 500;
@@ -124,7 +127,7 @@ body {
   left: 16px;
   z-index: 10;
   padding: 12px 20px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--site-surface);
   color: var(--site-ink);
 }
@@ -153,7 +156,7 @@ body {
   gap: 10px;
   min-height: 56px;
   padding: 0 26px;
-  border-radius: 14px;
+  border-radius: var(--radius-surface);
   font-size: 17px;
   font-weight: 600;
   line-height: 1.3;
@@ -167,13 +170,14 @@ body {
 // White on the logo blue (primary) is 3.1:1, which passes WCAG AA only as large
 // text (bold, at least 18.66px). Keep primary button labels bold and 19px.
 .site-btn-primary {
-  background: var(--q-primary);
+  // Darkened logo blue: white text reaches about 5.6:1, not 3.1:1.
+  background: color-mix(in srgb, var(--q-primary) 74%, #000);
   color: #fff;
   font-size: 19px;
   font-weight: 700;
 }
 .site-btn-primary:hover {
-  background: color-mix(in srgb, var(--q-primary) 86%, #000);
+  background: color-mix(in srgb, var(--q-primary) 60%, #000);
 }
 .site-btn-secondary {
   border: 1.5px solid var(--site-border-strong);
@@ -185,7 +189,7 @@ body {
 .site-btn-dark {
   min-height: 44px;
   padding: 0 18px;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: var(--site-ink);
   color: var(--site-surface);
   font-size: 15px;
@@ -239,7 +243,7 @@ body {
   background: var(--site-surface);
   color: var(--site-ink);
   border: 1px solid var(--site-border);
-  border-radius: 24px;
+  border-radius: var(--radius-surface);
   box-shadow: var(--site-shadow);
 }
 
@@ -291,11 +295,9 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
 
 .eyebrow {
   margin: 0 0 12px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.5;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--site-link);
 }
 .tone-dark .eyebrow {
@@ -371,7 +373,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
 .checklist-card {
   background: var(--site-surface);
   border: 1px solid var(--site-border);
-  border-radius: 24px;
+  border-radius: var(--radius-surface);
   padding: clamp(24px, 3.5vw, 40px);
 }
 .tone-default .checklist-card {
@@ -400,15 +402,10 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
 }
 .check {
   flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--site-tint);
-  color: var(--site-link);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
+  width: 14px;
+  height: 2px;
+  margin-top: 0.75em;
+  background: var(--site-accent);
 }
 .checklist-cards {
   gap: 12px;
@@ -418,7 +415,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   padding: 18px 22px;
   background: var(--site-surface);
   border: 1px solid var(--site-border);
-  border-radius: 16px;
+  border-radius: var(--radius-surface);
 }
 
 // Highlights: inline facts with icons, detail cards, or large-number facts.
@@ -481,12 +478,12 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   padding: 18px 20px;
   background: var(--site-surface);
   border: 1px solid var(--site-border);
-  border-radius: 16px;
+  border-radius: var(--radius-surface);
 }
 .highlights-cards .highlight-icon {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: var(--site-tint);
   align-items: center;
   justify-content: center;
@@ -513,7 +510,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
 .highlights-facts .highlight {
   padding: 24px 28px;
   border: 1px solid var(--site-border);
-  border-radius: 20px;
+  border-radius: var(--radius-surface);
 }
 .highlights-facts .highlight-title {
   font-family: "Montserrat", sans-serif;
@@ -547,7 +544,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
 .info-card {
   padding: 32px;
   border: 1px solid var(--site-border);
-  border-radius: 20px;
+  border-radius: var(--radius-surface);
   background: var(--site-surface);
 }
 .info-card-title {
@@ -569,7 +566,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   width: 44px;
   height: 44px;
   margin-bottom: 20px;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: var(--site-ink);
   color: var(--site-surface);
   font-family: "Montserrat", sans-serif;
@@ -649,7 +646,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   width: 100%;
   height: clamp(300px, 42vw, 540px);
   object-fit: cover;
-  border-radius: 28px;
+  border-radius: var(--radius-surface);
 }
 .hero-split-media-wide {
   display: flex;
@@ -657,7 +654,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   justify-content: center;
   padding: clamp(28px, 4vw, 48px);
   border: 1px solid var(--site-border);
-  border-radius: 28px;
+  border-radius: var(--radius-surface);
   // Logos are drawn for a light background, so keep the card white in dark mode.
   background: #fff;
 }
@@ -672,10 +669,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   align-items: center;
   gap: 8px;
   margin: 0 0 22px;
-  padding: 6px 14px;
-  border: 1px solid var(--site-border);
-  border-radius: 999px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
   color: var(--site-muted);
 }
@@ -750,7 +744,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   width: 100%;
   max-width: 960px;
   padding: clamp(28px, 5vw, 64px);
-  border-radius: 28px;
+  border-radius: var(--radius-surface);
   text-align: center;
 }
 .transparent-dark {
@@ -783,7 +777,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
 .hero-cta {
   margin-top: 32px;
   padding: 12px 24px;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   font-weight: 600;
   max-width: 100%;
 }
@@ -876,7 +870,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
 .cms-prose img {
   max-width: 100%;
   height: auto;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
 }
 .cms-prose blockquote {
   margin: 24px 0;
@@ -969,7 +963,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   background: var(--site-surface);
   color: var(--site-ink);
   border: 1px solid var(--site-border);
-  border-radius: 20px;
+  border-radius: var(--radius-surface);
   padding: 28px;
 }
 .service-icon {
@@ -979,7 +973,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   justify-content: center;
   width: 56px;
   height: 56px;
-  border-radius: 14px;
+  border-radius: var(--radius-surface);
   background: var(--site-tint);
   color: var(--site-link);
 }
@@ -1007,7 +1001,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   background: var(--site-background);
   color: var(--site-ink);
   border: 1px solid var(--site-border);
-  border-radius: 16px;
+  border-radius: var(--radius-surface);
 }
 .story-name {
   margin: 22px 0 12px;
@@ -1046,7 +1040,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   background: var(--site-surface);
   color: var(--site-ink);
   border: 1px solid var(--site-border);
-  border-radius: 24px;
+  border-radius: var(--radius-surface);
   padding: clamp(24px, 3.5vw, 44px);
 }
 .tone-dark .contact-card {
@@ -1060,7 +1054,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   letter-spacing: -0.02em;
 }
 .contact-card .q-field--outlined .q-field__control {
-  border-radius: 12px;
+  border-radius: var(--radius-control);
 }
 .contact-fields {
   display: grid;
@@ -1077,7 +1071,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
 }
 .contact-submit {
   min-height: 56px;
-  border-radius: 14px;
+  border-radius: var(--radius-surface);
 }
 .contact-submit .q-btn__content {
   gap: 8px;
@@ -1096,7 +1090,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   margin: 16px 0 0;
   padding: 12px 14px;
   border: 1px solid var(--site-border-strong);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   color: var(--site-ink);
   font-size: 15px;
   line-height: 1.55;
@@ -1198,7 +1192,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
 .social-link {
   min-width: 40px;
   min-height: 40px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   color: var(--site-muted);
 }
 
@@ -1212,7 +1206,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   z-index: 2500;
   background: var(--site-glass);
   border: 1px solid var(--site-border);
-  border-radius: 18px;
+  border-radius: var(--radius-surface);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.16);
   backdrop-filter: blur(16px);
 }
@@ -1274,7 +1268,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
     width: calc(100% - 32px);
   }
   .page-sections > .q-card {
-    border-radius: 18px;
+    border-radius: var(--radius-surface);
   }
   .hero-split-message,
   .contact-header p {
@@ -1284,7 +1278,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
     width: 100%;
   }
   .hero-split-image {
-    border-radius: 20px;
+    border-radius: var(--radius-surface);
   }
   .site-hero,
   .site-hero .hero-overlay {
@@ -1295,7 +1289,7 @@ a:where(:not([class]), [class=''], [class^='router-link']) {
   }
   .hero-content {
     padding: 28px 20px;
-    border-radius: 20px;
+    border-radius: var(--radius-surface);
   }
   .hero-message {
     margin-top: 20px;

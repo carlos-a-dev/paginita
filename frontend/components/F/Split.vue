@@ -34,7 +34,7 @@
               <span
                 class="check"
                 aria-hidden="true"
-              ><q-icon name="check" /></span>{{ item }}
+              />{{ item }}
             </li>
           </ul>
         </div>
@@ -49,7 +49,7 @@
             <span
               class="check"
               aria-hidden="true"
-            ><q-icon name="check" /></span>{{ item }}
+            />{{ item }}
           </li>
         </ul>
         <app-highlights
